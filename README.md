@@ -1,28 +1,42 @@
-**FSR Kare Oluşturma (Frame Generation)** özelliği açıldığında ortaya çıkan **ghosting (gölgelenme) ve hareket izi (smearing)** sorunlarını gidermek için geliştirilmiş bir görüntü iyileştirme aracıdır.
+# xMenu – Oyun Performansı ve Görüntü İyileştirme Aracı
 
-#  Ne İşe Yarar?
+**xMenu**, oyunlarda performansı artırmak, kare oluşturma teknolojilerinden daha verimli yararlanmak ve karşılaşılan grafiksel sorunları gidermek amacıyla geliştirilmiş yardımcı bir araçtır.
 
-Özellikle RTX 20/30 serisi, GTX veya AMD/Intel ekran kartlarında oyunların kendi FSR Frame Generation seçeneği aktif edildiğinde; hareketli nesnelerin arkasında iz kalması, karakter etrafında titreme ve araç sürerken arka kısımda oluşan yansıma/gölgelenme bozulmaları meydana gelir. **LARP Fixer**, kare oluşturma verilerini optimize ederek şu sorunları çözer:
+Program; performans dosyalarının indirilmesi, hazır kayıt dosyalarının kullanılması, NVIDIA ekran kartlarında karşılaşılabilen bazı grafik hatalarının giderilmesi ve oyun dosyalarının bulunduğu LARP klasörünün yapılandırılması gibi özellikler sunar.
 
-* **Ghosting (Gölgelenme) Önleme:** Karakter hareket ederken veya kamera dönerken arkasında oluşan hayalet görüntüleri, izleri ve ufak takılma hissini ortadan kaldırır.
-* **Araç ve Hızlı Nesne Netliği:** Yarış ve açık dünya oyunlarında araç sürerken arka tampon/egzoz çevresinde oluşan yapay yansıma ve bulanıklık bozulmalarını temizler.
-* **Hareket Vektörü (Motion Vector) Düzeltmesi:** Oyun motorunun sahte kareleri üretirken kullandığı hareket ve derinlik verilerini düzenleyerek arayüz (HUD) ve nesne kenarlarındaki bozulmaları en aza indirir.
-* **Geniş Ekran Kartı Uyumluluğu:** Donanımsal DLSS 3 Frame Generation desteği bulunmayan kartlarda, FSR Kare Oluşturma teknolojisinin çok daha temiz ve akıcı bir görüntü sunmasını sağlar.
+## Özellikler
 
-##  Kimler Kullanmalı?
+- **Performans Dosyaları:** Oyun performansını ve grafik yapılandırmasını iyileştirmeye yönelik dosyaları indirme.
+- **%100 Save Dosyası:** Tamamlanmış kayıt dosyasını kullanma seçeneği.
+- **NVIDIA Hata Düzeltmesi:** `-2005270523 (0x887A0005)` hatası için düzeltme seçeneği.
+- **LARP Klasörü Değiştirme:** Programın kullanacağı LARP dizinini değiştirme.
+- **FSR Frame Generation:** Desteklenen sistemlerde kare oluşturma teknolojisinden yararlanma.
+- **Görüntü İyileştirme:** Kare oluşturma sırasında karşılaşılabilen ghosting, smearing ve çeşitli görüntü bozulmalarını azaltmaya yönelik iyileştirmeler.
 
-Oyun içi ayarlardan FSR Kare Oluşturma'yı açtığında FPS'i yükseldiği halde **fare gecikmesi, nişan almada zorluk veya akıcılık kaybı,arabada ghosing,kaplama hatası** yaşayan tüm oyuncular için uygundur.
+## Uyumluluk
 
-## 🛠️ Kurulum ve Kullanım
+Programın sunduğu grafik ve performans özelliklerinin kullanılabilirliği ekran kartına, VRAM kapasitesine, sürücüye ve oyun yapılandırmasına bağlıdır.
 
-1. En güncel sürümü [Releases](#) sekmesinden indirin.
-2. Arşivi oyunun kurulu olduğu ana dizine (`.exe` dosyasının yanına) çıkartın.
-3. Oyunu başlatın ve oyun içi ayarlardan ve backspace tuşu kullanarak menüden **FSR Frame Generation** özelliğini aktif edin.
+NVIDIA ve AMD ekran kartları için farklı donanım yapılandırmaları dikkate alınmıştır.
 
-## ⚠️ Uyarı ve Sorumluluk Reddi (Disclaimer)
+--------
+# xMenu – Game Performance and Visual Enhancement Tool
 
-Lütfen yazılımı kullanmadan önce aşağıdaki maddeleri dikkatlice okuyunuz:
+**xMenu** is a utility designed to improve gaming performance, make better use of frame generation technologies, and help resolve various graphics-related issues encountered during gameplay.
 
-* **Dosya Bütünlüğü:** Kurulum veya kullanım sırasında oyun dosyalarında meydana gelebilecek herhangi bir bozulma, veri kaybı veya çökme tamamen kullanan kişinin sorumluluğundadır. İşlem yapmadan önce oyun dosyalarınızın yedeğini almanız önerilir.
-* **Garanti Yoktur:** Yazılım "olduğu gibi" (as-is) sunulmaktadır. Geliştirici; donanım uyuşmazlıkları, sürücü hataları veya oyun güncellemeleri sonrası oluşabilecek sorunlardan sorumlu tutulamaz.
-* **Sürücü Uyumu:** En iyi sonuç ve kararlılık için ekran kartı sürücülerinizin (NVIDIA / AMD / Intel) güncel olduğundan emin olun.
+The program provides features such as downloading performance files, applying ready-made save files, fixing certain graphics errors on NVIDIA GPUs, and configuring the LARP directory where game files are stored.
+
+## Features
+
+- **Performance Files:** Download files designed to improve game performance and graphics configuration.
+- **100% Save File:** Option to use a fully completed game save.
+- **NVIDIA Error Fix:** Provides a fix for the `-2005270523 (0x887A0005)` error.
+- **Change LARP Directory:** Change the LARP directory used by the program.
+- **FSR Frame Generation:** Take advantage of frame generation technology on supported systems.
+- **Visual Enhancements:** Improvements designed to reduce ghosting, smearing, and other visual artifacts that may occur during frame generation.
+
+## Compatibility
+
+The availability of the program's graphics and performance features depends on the GPU, VRAM capacity, graphics drivers, and game configuration.
+
+Different hardware configurations are taken into consideration for NVIDIA and AMD graphics cards.

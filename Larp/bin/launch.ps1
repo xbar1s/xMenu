@@ -19,7 +19,7 @@ if (-not (Test-Path $title)) { throw "no game at ${title}: run configure.cmd aga
 
 # options.ini: `key = value` lines, `;` starts a comment. A key left out keeps the value below.
 $ini = Join-Path $here 'options.ini'
-$opt = @{ frame_rate = '60'; stream_budget = 'default' } #60
+$opt = @{ frame_rate = '30'; stream_budget = 'default' } #60
 if (Test-Path $ini) {
     foreach ($line in Get-Content $ini) {
         $t = ($line -replace '[;#].*$', '').Trim()
@@ -46,11 +46,11 @@ $env:LARP_FRAME_RATE = $opt['frame_rate']
 $env:LARP_DLSS_PATH = Join-Path $bin 'dlss'
 $env:LARP_FSR_PATH = Join-Path $bin 'fsr'
 $env:LARP_DS_TRIGGERS = '1'
-$env:LARP_PROMPTS = 'auto'
+$env:LARP_PROMPTS = 'keyboard'
 $env:LARP_TRAINER = '1'
 # Optional: uncomment to enable MFGUnlocker (DLSS FG on RTX 30-series) or HDR10 output:
 $env:LARP_MFG_UNLOCKER = '1'
-$env:LARP_HDR = '1'
+$env:LARP_HDR = '0'
 
 $logs = Join-Path $here 'logs'
 New-Item -ItemType Directory -Force $env:LARP_CACHE_DIR, $env:LARP_DATA_DIR, $logs | Out-Null

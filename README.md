@@ -1,6 +1,6 @@
 **LARP Fixer**, DLSS Frame Generation desteklemeyen ekran kartlarında oyunların yerleşik **FSR Kare Oluşturma (Frame Generation)** özelliği açıldığında ortaya çıkan **ghosting (gölgelenme) ve hareket izi (smearing)** sorunlarını gidermek için geliştirilmiş bir görüntü iyileştirme aracıdır.
 
-# 🚀 Ne İşe Yarar?
+#  Ne İşe Yarar?
 
 Özellikle RTX 20/30 serisi, GTX veya AMD/Intel ekran kartlarında oyunların kendi FSR Frame Generation seçeneği aktif edildiğinde; hareketli nesnelerin arkasında iz kalması, karakter etrafında titreme ve araç sürerken arka kısımda oluşan yansıma/gölgelenme bozulmaları meydana gelir. **LARP Fixer**, kare oluşturma verilerini optimize ederek şu sorunları çözer:
 
@@ -9,7 +9,7 @@
 * **Hareket Vektörü (Motion Vector) Düzeltmesi:** Oyun motorunun sahte kareleri üretirken kullandığı hareket ve derinlik verilerini düzenleyerek arayüz (HUD) ve nesne kenarlarındaki bozulmaları en aza indirir.
 * **Geniş Ekran Kartı Uyumluluğu:** Donanımsal DLSS 3 Frame Generation desteği bulunmayan kartlarda, FSR Kare Oluşturma teknolojisinin çok daha temiz ve akıcı bir görüntü sunmasını sağlar.
 
-## 🎯 Kimler Kullanmalı?
+##  Kimler Kullanmalı?
 
 Oyun içi ayarlardan FSR Kare Oluşturma'yı açtığında FPS'i yükseldiği halde **fare gecikmesi, nişan almada zorluk veya akıcılık kaybı,arabada ghosing,kaplama hatası** yaşayan tüm oyuncular için uygundur.
 

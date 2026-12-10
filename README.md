@@ -1,4 +1,4 @@
-**LARP Fixer**,**FSR Kare Oluşturma (Frame Generation)** özelliği açıldığında ortaya çıkan **ghosting (gölgelenme) ve hareket izi (smearing)** sorunlarını gidermek için geliştirilmiş bir görüntü iyileştirme aracıdır.
+**FSR Kare Oluşturma (Frame Generation)** özelliği açıldığında ortaya çıkan **ghosting (gölgelenme) ve hareket izi (smearing)** sorunlarını gidermek için geliştirilmiş bir görüntü iyileştirme aracıdır.
 
 #  Ne İşe Yarar?
 

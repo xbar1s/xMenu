@@ -71,7 +71,6 @@ Write-Host "log:  $log"
 
 #--------------------------------------
 #deneysel ayarlar ellemeyin bana sorun: dc:xbar1s
-$env:LARP_MFG_UNLOCKER = '1'
 $env:LARP_PRELOAD_THREADS = '8'
 $env:LARP_PIPELINE_HOLD_PRIORITY = 'normal'
 $env:LARP_PIPELINE_WAIT_MS = '4'

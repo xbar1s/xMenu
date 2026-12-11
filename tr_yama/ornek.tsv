@@ -1,0 +1,17 @@
+# GTA VI Türkçe Yama Çeviri Dosyası Formatı
+# -----------------------------------------------------------------
+# Bu klasöre (.tsv uzantılı) istediğiniz kadar dosya koyabilirsiniz
+# (ör: ui.tsv, subtitles.tsv, menu.tsv, missions.tsv).
+# `dump_en.tsv` dosyası otomatik olarak atlanır.
+#
+# Desteklenen satır biçimleri (TAB ile ayrılmış, UTF-8):
+#   1) 2 sütun:  HASH_HEX <TAB> TÜRKÇE_METİN
+#   2) 3 sütun:  HASH_HEX <TAB> İNGİLİZCE_METİN <TAB> TÜRKÇE_METİN
+#      (3. sütun boşsa o satır atlanır; dump_en.tsv'yi kopyalayıp
+#       3. sütunu doldurarak doğrudan çevirebilirsiniz!)
+#
+# Kaçış karakterleri: \n (yeni satır), \t (sekme), \\ (ters eğik çizgi)
+# RAGE etiketlerini (~r~, ~s~, ~z~, ~sl:...~, ~n~ vb.) olduğu gibi koruyun.
+#
+# Örnek satır (yorum işaretini kaldırıp gerçek hash ile kullanın):
+# 0123abcd	Start Game	Oyuna Başla

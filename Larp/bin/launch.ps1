@@ -83,7 +83,7 @@ $env:LARP_CVV = '1'
 $env:LARP_ALIAS_SHARE = '1'
 $env:LARP_FG_PACE_MADE = '1'
 $env:LARP_QUAD_PREWARM = '1'
-
+$env:LARP_MFG_UNLOCKER = '1'
 $env:LARP_WAIT_SPIN_US = '20'    # kısa spin-wait'ler takılmaları belirgin şekilde azaltır (50 daha kötü yapıyordu)
 #--------------------------------------
 $p = Start-Process -FilePath (Join-Path $bin 'larp.exe') -ArgumentList $args_ -NoNewWindow -PassThru `

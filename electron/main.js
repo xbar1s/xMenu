@@ -91,10 +91,37 @@ function startDiscordRichPresence() {
   });
 }
 
+function getIcoPath() {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.ico')
+    : path.join(app.getAppPath(), 'build', 'icon.ico');
+}
+
 function getIconPath() {
+  const icoPath = getIcoPath();
+  if (fs.existsSync(icoPath)) return icoPath;
   return app.isPackaged
     ? path.join(process.resourcesPath, 'icon.png')
     : path.join(app.getAppPath(), 'uygulamalogosu.png');
+}
+
+function setupJumpList() {
+  if (process.platform !== 'win32') return;
+  const iconPath = fs.existsSync(getIcoPath()) ? getIcoPath() : process.execPath;
+  try {
+    app.setUserTasks([
+      {
+        program: process.execPath,
+        arguments: '',
+        iconPath,
+        iconIndex: 0,
+        title: 'xMenu',
+        description: 'xMenu uygulamasını başlat',
+      },
+    ]);
+  } catch {
+    // Ignore Jump List registration errors.
+  }
 }
 
 function getWindowOptions() {
@@ -149,6 +176,7 @@ function createSplashWindow() {
     skipTaskbar: true,
     hasShadow: false,
     focusable: false,
+    icon: getIconPath(),
     backgroundColor: '#00000000',
     webPreferences: {
       contextIsolation: true,
@@ -271,6 +299,7 @@ ipcMain.handle('window-control', (event, action) => {
 ipcMain.handle('window-is-maximized', (event) => BrowserWindow.fromWebContents(event.sender)?.isMaximized() || false);
 
 app.whenReady().then(() => {
+  setupJumpList();
   createMainWindow();
   startDiscordRichPresence();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });

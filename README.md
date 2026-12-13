@@ -1,42 +1,13 @@
-# xMenu – Oyun Performansı ve Görüntü İyileştirme Aracı
+xMenu, portların güncel ilerleme durumlarını, performans verilerini ve mod ekosistemini tek bir Windows masaüstü uygulamasında toplayan hafif ve modern bir kontrol merkezidir.
 
-**xMenu**, oyunlarda performansı artırmak, kare oluşturma teknolojilerinden daha verimli yararlanmak ve karşılaşılan grafiksel sorunları gidermek amacıyla geliştirilmiş yardımcı bir araçtır.
+ Öne Çıkan Özellikler
+- **Genel Bakış & Canlı Port Bildirimleri:** En yüksek skora sahip lider portun aşama ilerlemesini, tester sayılarını ve canlı veri güncellemelerine göre portların FPS, RAM ve VRAM değişimlerini tek ekranda takip edin.
+- **Detaylı Port Takibi:** Her port için aşama çubukları (`Exe runs` → `Playable`), kare hızı (`FPS`), grafik kalitesi, bellek kullanımı (`VRAM | RAM`), saatlik çökme oranı, `RT Off / RT On` karşılaştırması, GPU/OS dağılımı ve özellik matrisini inceleyin.
+- **FPS Tahmini (Donanım Simülatörü):** Ekran kartı (otomatik algılama destekli), işlemci, RAM, işletim sistemi ve Ray Tracing seçiminize göre portların tahmini FPS aralığını, `%1 düşük` değerlerini ve gerçek test dağılım grafiklerini görün.
+- **Mod Kataloğu:** Kategorilere ve uyumlu portlara göre modları arayın, detaylarını ve sürüm bağlantılarını görüntüleyin.
+- **Masaüstü Entegrasyonu:** Şeffaf `X` açılış animasyonu, özel imleç ve Discord Rich Presence desteği.
 
-Program; performans dosyalarının indirilmesi, hazır kayıt dosyalarının kullanılması, NVIDIA ekran kartlarında karşılaşılabilen bazı grafik hatalarının giderilmesi ve oyun dosyalarının bulunduğu LARP klasörünün yapılandırılması gibi özellikler sunar.
-
-## Özellikler
-
-- **Performans Dosyaları:** Oyun performansını ve grafik yapılandırmasını iyileştirmeye yönelik dosyaları indirme.
-- **%100 Save Dosyası:** Tamamlanmış kayıt dosyasını kullanma seçeneği.
-- **NVIDIA Hata Düzeltmesi:** `-2005270523 (0x887A0005)` hatası için düzeltme seçeneği.
-- **LARP Klasörü Değiştirme:** Programın kullanacağı LARP dizinini değiştirme.
-- **FSR Frame Generation:** Desteklenen sistemlerde kare oluşturma teknolojisinden yararlanma.
-- **Görüntü İyileştirme:** Kare oluşturma sırasında karşılaşılabilen ghosting, smearing ve çeşitli görüntü bozulmalarını azaltmaya yönelik iyileştirmeler.
-
-## Uyumluluk
-
-Programın sunduğu grafik ve performans özelliklerinin kullanılabilirliği ekran kartına, VRAM kapasitesine, sürücüye ve oyun yapılandırmasına bağlıdır.
-
-NVIDIA ve AMD ekran kartları için farklı donanım yapılandırmaları dikkate alınmıştır.
-
---------
-# xMenu – Game Performance and Visual Enhancement Tool
-
-**xMenu** is a utility designed to improve gaming performance, make better use of frame generation technologies, and help resolve various graphics-related issues encountered during gameplay.
-
-The program provides features such as downloading performance files, applying ready-made save files, fixing certain graphics errors on NVIDIA GPUs, and configuring the LARP directory where game files are stored.
-
-## Features
-
-- **Performance Files:** Download files designed to improve game performance and graphics configuration.
-- **100% Save File:** Option to use a fully completed game save.
-- **NVIDIA Error Fix:** Provides a fix for the `-2005270523 (0x887A0005)` error.
-- **Change LARP Directory:** Change the LARP directory used by the program.
-- **FSR Frame Generation:** Take advantage of frame generation technology on supported systems.
-- **Visual Enhancements:** Improvements designed to reduce ghosting, smearing, and other visual artifacts that may occur during frame generation.
-
-## Compatibility
-
-The availability of the program's graphics and performance features depends on the GPU, VRAM capacity, graphics drivers, and game configuration.
-
-Different hardware configurations are taken into consideration for NVIDIA and AMD graphics cards.
+ Kurulum
+1. **Releases** bölümünden `xMenu-1.0.0-Setup.exe` dosyasını indirin.
+2. Kurulum sihirbazını çalıştırıp kurulumu tamamlayın.
+   > *Not: Uygulama kod imzasız olduğu için ilk açılışta Windows SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** seçeneğini kullanabilirsiniz.*

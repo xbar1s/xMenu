@@ -45,7 +45,8 @@
       }
     ],
     "win": {
-      "signAndEditExecutable": false,
+      "signExecutable": false,
+      "executableName": "xMenu",
       "icon": "uygulamalogosu.png",
       "target": [
         {
@@ -61,7 +62,8 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "shortcutName": "xMenu"
     }
   }
 }

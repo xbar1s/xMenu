@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Icon } from './components/Icon';
 import { PortAvatarImg } from './components/PortAvatar';
 import { StatusDot } from './components/StatusDot';
-import { InstalledModsPage, ModCatalogPage, PortTrackerPage } from './pages/PortWatchPages';
+import { FpsEstimatorPage, InstalledModsPage, ModCatalogPage, PortTrackerPage } from './pages/PortWatchPages';
 import { openExternal } from './services/api';
 import { portWatchApi } from './services/portwatch';
 import './styles.css';
@@ -12,6 +12,7 @@ const primaryNav = [
   { label: 'Genel Bakış', icon: 'grid', page: 'Genel Bakış' },
   { label: 'Mod Kataloğu', icon: 'layers', page: 'Mod Kataloğu' },
   { label: 'Port Takibi', icon: 'gauge', page: 'Port Takibi' },
+  { label: 'FPS Tahmini', icon: 'activity', page: 'FPS Tahmini' },
 ];
 
 const OVERVIEW_MILESTONES = [
@@ -466,11 +467,13 @@ function Dashboard({ onNavigate }) {
 
 function App() {
   const [activePage, setActivePage] = useState('Genel Bakış');
+  const [focusedEstimatePort, setFocusedEstimatePort] = useState(null);
   const [showMobileNav, setShowMobileNav] = useState(false);
   const [externalMessage, setExternalMessage] = useState('');
 
-  const navigate = (page) => {
+  const navigate = (page, options = {}) => {
     setActivePage(page);
+    setFocusedEstimatePort(options.estimatePort ?? null);
     setShowMobileNav(false);
     window.xMenuDesktop?.setDiscordActivity?.(page);
   };
@@ -512,7 +515,8 @@ function App() {
         <div className="page-content">
           {activePage === 'Genel Bakış' ? <Dashboard onNavigate={navigate} /> :
             activePage === 'Mod Kataloğu' ? <ModCatalogPage /> :
-            activePage === 'Port Takibi' ? <PortTrackerPage /> :
+            activePage === 'Port Takibi' ? <PortTrackerPage onOpenEstimate={(port) => navigate('FPS Tahmini', { estimatePort: port })} /> :
+            activePage === 'FPS Tahmini' ? <FpsEstimatorPage focusedPort={focusedEstimatePort} onClearFocus={() => setFocusedEstimatePort(null)} onNavigate={navigate} /> :
             activePage === 'Yüklü Modlar' ? <InstalledModsPage /> :
             null}
         </div>

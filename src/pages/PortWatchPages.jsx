@@ -466,90 +466,7 @@ function PortDetailedCard({ port, rank, onOpenEstimate, onMessage }) {
   );
 }
 
-function FpsEstimatorModal({ targetPort, onClose }) {
-  const [samples, setSamples] = useState([]);
-  const [selection, setSelection] = useState({ gpu: '', cpu: '', ram: '16', os: 'Windows', rayTracing: false });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    portWatchApi.getSamples()
-      .then((items) => {
-        if (!active) return;
-        setSamples(items);
-        setSelection((current) => ({
-          ...current,
-          gpu: current.gpu || optionValues(items, ['gpu', 'gpuName'])[0] || '',
-          cpu: current.cpu || optionValues(items, ['cpu', 'cpuName'])[0] || '',
-        }));
-      })
-      .catch((reason) => { if (active) setError(reason.message); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  const gpuOptions = useMemo(() => optionValues(samples, ['gpu', 'gpuName']), [samples]);
-  const cpuOptions = useMemo(() => optionValues(samples, ['cpu', 'cpuName']), [samples]);
-  const results = useMemo(() => portWatchApi.estimateFps(samples, selection), [samples, selection]);
-  const targetResult = useMemo(
-    () => results.find((item) => item.name.toLowerCase() === targetPort?.name?.toLowerCase()),
-    [results, targetPort],
-  );
-  const change = (key, value) => setSelection((current) => ({ ...current, [key]: value }));
-
-  return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
-      <section className="port-fps-modal panel-glow" role="dialog" aria-modal="true" onMouseDown={(event) => event.stopPropagation()}>
-        <button className="modal-close" aria-label="Kapat" onClick={onClose}><Icon name="close" size={16} /></button>
-        <span className="card-kicker">xMenu Lab · Donanım Simülatörü</span>
-        <h2>{targetPort ? `${targetPort.name} — FPS Tahmini` : 'FPS Tahmini'}</h2>
-        <p className="pt-modal-sub">Donanımını seç ve {samples.length ? `${samples.length.toLocaleString('tr-TR')} gerçek test raporuna` : 'gerçek laboratuvar raporlarına'} göre tahmini performansı gör.</p>
-
-        <div className="estimator-layout pt-modal-estimator">
-          <div className="estimator-form">
-            <label>GPU<select value={selection.gpu} onChange={(event) => change('gpu', event.target.value)}><option value="">GPU seç</option>{gpuOptions.map((value) => <option key={value}>{value}</option>)}</select></label>
-            <label>CPU<select value={selection.cpu} onChange={(event) => change('cpu', event.target.value)}><option value="">CPU seç</option>{cpuOptions.map((value) => <option key={value}>{value}</option>)}</select></label>
-            <label>RAM<select value={selection.ram} onChange={(event) => change('ram', event.target.value)}><option value="8">8 GB</option><option value="16">16 GB</option><option value="32">32 GB</option><option value="64">64 GB</option></select></label>
-            <label>İşletim sistemi<select value={selection.os} onChange={(event) => change('os', event.target.value)}><option>Windows</option><option>Linux</option></select></label>
-            <button type="button" className={`ray-toggle ${selection.rayTracing ? 'is-active' : ''}`} onClick={() => change('rayTracing', !selection.rayTracing)}>
-              <span /><span>Ray tracing</span>
-            </button>
-          </div>
-
-          <div className="estimate-results">
-            <DataState loading={loading} error={error} empty={!results.length && !loading && !error}>
-              {targetResult && (
-                <div className="pt-target-estimate">
-                  <div>
-                    <small>Seçili port tahmini</small>
-                    <strong>{targetResult.name}</strong>
-                    <span>{targetResult.reports} benzer rapor · %1 düşük {targetResult.onePercentLow} FPS</span>
-                  </div>
-                  <div className="pt-target-fps">
-                    <strong>{targetResult.fps} <small>FPS</small></strong>
-                    <span>Aralık: {targetResult.low}–{targetResult.high}</span>
-                  </div>
-                </div>
-              )}
-              <div className="estimate-list">
-                {results.map((result) => (
-                  <div className={`estimate-row ${result.name === targetResult?.name ? 'is-highlighted' : ''}`} key={result.name}>
-                    <div><b>{result.name}</b><small>{result.reports} rapora göre · %1 düşük {result.onePercentLow} FPS</small></div>
-                    <strong>{result.fps}<small>FPS</small></strong>
-                    <span className="estimate-range">{result.low}–{result.high}</span>
-                  </div>
-                ))}
-              </div>
-            </DataState>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-export function PortTrackerPage() {
+export function PortTrackerPage({ onOpenEstimate }) {
   const [ports, setPorts] = useState([]);
   const [meta, setMeta] = useState(null);
   const [query, setQuery] = useState('');
@@ -558,7 +475,6 @@ export function PortTrackerPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [estimatePort, setEstimatePort] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -666,7 +582,7 @@ export function PortTrackerPage() {
               key={port.id}
               port={port}
               rank={index + 1}
-              onOpenEstimate={setEstimatePort}
+              onOpenEstimate={(selected) => onOpenEstimate?.(selected)}
               onMessage={setMessage}
             />
           ))}
@@ -674,28 +590,444 @@ export function PortTrackerPage() {
       </DataState>
 
       {message && <div className="inline-message"><StatusDot color="orange" /> {message}</div>}
-      {estimatePort && <FpsEstimatorModal targetPort={estimatePort} onClose={() => setEstimatePort(null)} />}
     </section>
   );
 }
 
-function optionValues(samples, keys) {
-  const collator = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
-  return [...new Set(samples.map((sample) => keys.map((key) => sample[key]).find(Boolean)).filter(Boolean))]
-    .sort((a, b) => collator.compare(String(a), String(b)));
+const FPS_SPEC_KEY = 'xmenu_fps_spec_v1';
+const FPS_AXIS_MAX = 60;
+const CONF_LABELS = { high: 'Yüksek', medium: 'Orta', low: 'Düşük' };
+
+function detectLocalGpuName(gpuOptions) {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl');
+    if (!gl) return null;
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || '');
+    const normalized = renderer.toUpperCase().replace(/[^A-Z0-9]+/g, ' ');
+    let best = null;
+    let bestLen = 0;
+    gpuOptions.forEach((gpu) => {
+      const token = gpu.toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+      if (token && normalized.includes(token) && token.length > bestLen) {
+        best = gpu;
+        bestLen = token.length;
+      }
+    });
+    return best;
+  } catch {
+    return null;
+  }
 }
 
-export function FpsEstimatorPage() {
+function groupGpus(gpus) {
+  const collator = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
+  const groups = { NVIDIA: [], AMD: [], Intel: [], Diğer: [] };
+  gpus.forEach((name) => {
+    const u = name.toUpperCase();
+    if (u.includes('RTX') || u.includes('GTX') || u.includes('NVIDIA') || u.includes('GEFORCE')) groups.NVIDIA.push(name);
+    else if (u.includes('RX ') || u.includes('RADEON') || u.includes('AMD')) groups.AMD.push(name);
+    else if (u.includes('ARC') || u.includes('INTEL')) groups.Intel.push(name);
+    else groups.Diğer.push(name);
+  });
+  Object.keys(groups).forEach((key) => {
+    groups[key].sort((a, b) => collator.compare(a, b));
+    if (!groups[key].length) delete groups[key];
+  });
+  return groups;
+}
+
+function groupCpus(cpus) {
+  const collator = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' });
+  const groups = { AMD: [], Intel: [], Diğer: [] };
+  cpus.forEach((name) => {
+    const u = name.toUpperCase();
+    if (u.includes('RYZEN') || u.includes('THREADRIPPER') || u.includes('AMD')) groups.AMD.push(name);
+    else if (u.includes('CORE') || u.includes('XEON') || u.includes('CELERON') || u.includes('INTEL')) groups.Intel.push(name);
+    else groups.Diğer.push(name);
+  });
+  Object.keys(groups).forEach((key) => {
+    groups[key].sort((a, b) => collator.compare(a, b));
+    if (!groups[key].length) delete groups[key];
+  });
+  return groups;
+}
+
+function clampFpsPos(fps) {
+  return Math.max(2, Math.min(98, (Number(fps || 0) / FPS_AXIS_MAX) * 100));
+}
+
+function FpsScatterPlot({ result }) {
+  const bandLeft = clampFpsPos(result.low);
+  const bandRight = clampFpsPos(result.high);
+  const midX = clampFpsPos(result.fps);
+  const target30X = clampFpsPos(30);
+
+  return (
+    <div className="fps-scatter-wrap">
+      <svg className="fps-scatter-svg" viewBox="0 0 600 84" preserveAspectRatio="none" aria-hidden="true">
+        <rect
+          x={bandLeft * 6}
+          y="10"
+          width={Math.max(6, (bandRight - bandLeft) * 6)}
+          height="48"
+          rx="6"
+          fill="rgba(56, 189, 248, 0.1)"
+        />
+        <line x1={target30X * 6} y1="6" x2={target30X * 6} y2="62" stroke="rgba(148, 163, 184, 0.35)" strokeWidth="1.5" strokeDasharray="4 4" />
+        <line x1={midX * 6} y1="6" x2={midX * 6} y2="62" stroke="#38bdf8" strokeWidth="2" />
+        <line x1="10" y1="62" x2="590" y2="62" stroke="rgba(255, 255, 255, 0.1)" strokeWidth="1" />
+        {(result.points || []).map((pt, index) => {
+          const cx = clampFpsPos(pt.fps) * 6;
+          const cy = 18 + ((index * 17) % 34);
+          return (
+            <circle
+              key={`${result.id}-pt-${index}`}
+              cx={cx}
+              cy={cy}
+              r={pt.exact ? 4.2 : 3.2}
+              fill={pt.exact ? '#12d9a8' : '#64748b'}
+              opacity={pt.exact ? 0.95 : 0.65}
+            />
+          );
+        })}
+        <text x="12" y="78" fill="#64748b" fontSize="10" fontFamily="DM Mono, monospace">0 FPS</text>
+        <text x={target30X * 6 - 18} y="78" fill="#cbd5e1" fontSize="10" fontWeight="700" fontFamily="DM Mono, monospace">30 FPS</text>
+        <text x="544" y="78" fill="#64748b" fontSize="10" fontFamily="DM Mono, monospace">60+ FPS</text>
+      </svg>
+      <div className="fps-dot-legend">
+        <span><i className="is-exact" /> Birebir aynı ekran kartı raporu</span>
+        <span><i className="is-near" /> Benzer / aynı marka donanım raporu</span>
+        <span><i className="is-mid" /> Tahmini medyan ({result.fps} FPS)</span>
+      </div>
+    </div>
+  );
+}
+
+export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate }) {
   const [samples, setSamples] = useState([]);
-  const [selection, setSelection] = useState({ gpu: '', cpu: '', ram: '16', os: 'Windows', rayTracing: false });
+  const [ports, setPorts] = useState([]);
+  const [meta, setMeta] = useState({ at: null, days: 30 });
+  const [detectedGpu, setDetectedGpu] = useState(null);
+  const [expandedId, setExpandedId] = useState(focusedPort?.id || null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  useEffect(() => { let active = true; portWatchApi.getSamples().then((items) => { if (!active) return; setSamples(items); setSelection((current) => ({ ...current, gpu: optionValues(items, ['gpu', 'gpuName'])[0] || '', cpu: optionValues(items, ['cpu', 'cpuName'])[0] || '' })); }).catch((reason) => { if (active) setError(reason.message); }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, []);
-  const gpuOptions = optionValues(samples, ['gpu', 'gpuName']);
-  const cpuOptions = optionValues(samples, ['cpu', 'cpuName']);
+  const [message, setMessage] = useState('');
+
+  const [selection, setSelection] = useState(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(FPS_SPEC_KEY) || '{}');
+      return {
+        gpu: saved.gpu || '',
+        cpu: saved.cpu || '',
+        ram: saved.ram || '16',
+        os: saved.os || 'Windows',
+        rayTracing: focusedPort ? focusedPort.rt === 'on' : Boolean(saved.rayTracing),
+      };
+    } catch {
+      return { gpu: '', cpu: '', ram: '16', os: 'Windows', rayTracing: Boolean(focusedPort?.rt === 'on') };
+    }
+  });
+
+  useEffect(() => {
+    if (focusedPort) {
+      setExpandedId(focusedPort.id);
+      setSelection((current) => ({ ...current, rayTracing: focusedPort.rt === 'on' }));
+    }
+  }, [focusedPort]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([portWatchApi.getSamplesBundle(), portWatchApi.getPorts()])
+      .then(([bundle, portItems]) => {
+        if (!active) return;
+        setSamples(bundle.samples);
+        setPorts(portItems);
+        setMeta({ at: bundle.at, days: bundle.days });
+
+        const allGpus = [...new Set(bundle.samples.map((s) => s.gpu).filter(Boolean))];
+        const detected = detectLocalGpuName(allGpus);
+        setDetectedGpu(detected);
+
+        setSelection((current) => {
+          const validGpu = current.gpu && allGpus.includes(current.gpu) ? current.gpu : '';
+          return {
+            ...current,
+            gpu: validGpu || detected || (allGpus.includes('RTX 4070') ? 'RTX 4070' : allGpus[0] || ''),
+          };
+        });
+      })
+      .catch((reason) => { if (active) setError(reason.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const gpuGroups = useMemo(
+    () => groupGpus([...new Set(samples.map((s) => s.gpu).filter(Boolean))]),
+    [samples],
+  );
+  const cpuGroups = useMemo(
+    () => groupCpus([...new Set(samples.map((s) => s.cpu).filter(Boolean))]),
+    [samples],
+  );
+  const portLookup = useMemo(() => {
+    const map = new Map();
+    ports.forEach((p) => {
+      map.set(p.id, p);
+      if (p.name) map.set(p.name.toLowerCase(), p);
+    });
+    return map;
+  }, [ports]);
+
   const results = useMemo(() => portWatchApi.estimateFps(samples, selection), [samples, selection]);
-  const change = (key, value) => setSelection((current) => ({ ...current, [key]: value }));
-  return <section className="data-page"><PageHeader eyebrow="xMenu Lab" title="FPS Tahmini" description="Donanımını seç ve gerçek test raporlarına dayalı port performans aralığını gör." /><div className="estimator-layout"><div className="estimator-form panel-glow"><span className="card-kicker">Donanım profili</span><h3>Test ortamını seç</h3><label>GPU<select value={selection.gpu} onChange={(event) => change('gpu', event.target.value)}><option value="">GPU seç</option>{gpuOptions.map((value) => <option key={value}>{value}</option>)}</select></label><label>CPU<select value={selection.cpu} onChange={(event) => change('cpu', event.target.value)}><option value="">CPU seç</option>{cpuOptions.map((value) => <option key={value}>{value}</option>)}</select></label><label>RAM<select value={selection.ram} onChange={(event) => change('ram', event.target.value)}><option value="8">8 GB</option><option value="16">16 GB</option><option value="32">32 GB</option><option value="64">64 GB</option></select></label><label>İşletim sistemi<select value={selection.os} onChange={(event) => change('os', event.target.value)}><option>Windows</option><option>Linux</option></select></label><button className={`ray-toggle ${selection.rayTracing ? 'is-active' : ''}`} onClick={() => change('rayTracing', !selection.rayTracing)}><span /><span>Ray tracing</span></button></div><div className="estimate-results panel-glow"><div className="results-heading"><div><span className="card-kicker">Tahmin sonuçları</span><h3>{results.length ? `${results.length} port eşleşti` : 'Eşleşme bekleniyor'}</h3></div><span className="sample-count">{samples.length} rapor tarandı</span></div><DataState loading={loading} error={error} empty={!results.length && !loading && !error}>{<div className="estimate-list">{results.map((result) => <div className="estimate-row" key={result.name}><div><b>{result.name}</b><small>{result.reports} rapora göre · 1% düşük {result.onePercentLow} FPS</small></div><strong>{result.fps}<small>FPS</small></strong><span className="estimate-range">{result.low}—{result.high}</span></div>)}</div>}</DataState></div></div></section>;
+
+  const heroResult = useMemo(() => {
+    if (!results.length) return null;
+    if (focusedPort) {
+      const match = results.find(
+        (r) => r.id === focusedPort.id || r.name.toLowerCase() === focusedPort.name?.toLowerCase(),
+      );
+      if (match) return { ...match, isFocused: true };
+    }
+    return { ...results[0], isFocused: false };
+  }, [results, focusedPort]);
+
+  const change = (key, value) => {
+    setSelection((current) => {
+      const next = { ...current, [key]: value };
+      try { window.localStorage.setItem(FPS_SPEC_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+
+  const updatedLabel = useMemo(() => {
+    if (!meta.at) return '';
+    return new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(new Date(meta.at));
+  }, [meta.at]);
+
+  const heroPortObj = heroResult ? (portLookup.get(heroResult.id) || portLookup.get(heroResult.name.toLowerCase()) || { name: heroResult.name }) : null;
+
+  return (
+    <section className="data-page fps-page">
+      <div className="fps-header">
+        <div>
+          <h1>Bilgisayarında Nasıl Çalışır?</h1>
+          <div className="fps-basis-strip">
+            <span><b>{samples.length.toLocaleString('tr-TR')}</b> gerçek test raporundan</span>
+            <i />
+            <span>1440p → 4K upscaled (Frame Gen kapalı)</span>
+            {updatedLabel && (
+              <>
+                <i />
+                <span>Son veri: {updatedLabel}</span>
+              </>
+            )}
+          </div>
+        </div>
+        {focusedPort && (
+          <button type="button" className="fps-clear-focus" onClick={() => onClearFocus?.()}>
+            En iyi sonuca dön <Icon name="close" size={13} />
+          </button>
+        )}
+      </div>
+
+      <form className="fps-spec-bar" onSubmit={(e) => e.preventDefault()}>
+        <label className="fps-spec-field fps-gpu-field">
+          <span className="fps-spec-label">
+            Ekran Kartı
+            {detectedGpu && selection.gpu === detectedGpu && <em className="fps-detected-tag">Algılandı</em>}
+          </span>
+          <select value={selection.gpu} onChange={(e) => change('gpu', e.target.value)}>
+            <option value="">Kart seç</option>
+            {Object.entries(gpuGroups).map(([vendor, list]) => (
+              <optgroup key={vendor} label={vendor}>
+                {list.map((gpu) => <option key={gpu} value={gpu}>{gpu}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+
+        <label className="fps-spec-field">
+          <span className="fps-spec-label">İşlemci</span>
+          <select value={selection.cpu} onChange={(e) => change('cpu', e.target.value)}>
+            <option value="">Fark etmez</option>
+            {Object.entries(cpuGroups).map(([vendor, list]) => (
+              <optgroup key={vendor} label={vendor}>
+                {list.map((cpu) => <option key={cpu} value={cpu}>{cpu}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+
+        <label className="fps-spec-field fps-ram-field">
+          <span className="fps-spec-label">RAM</span>
+          <select value={selection.ram} onChange={(e) => change('ram', e.target.value)}>
+            <option value="">Fark etmez</option>
+            <option value="8">8 GB</option>
+            <option value="16">16 GB</option>
+            <option value="32">32 GB</option>
+            <option value="48">48 GB</option>
+            <option value="64">64 GB</option>
+          </select>
+        </label>
+
+        <div className="fps-spec-field">
+          <span className="fps-spec-label">Sistem</span>
+          <div className="fps-seg">
+            <button type="button" className={selection.os === 'Windows' ? 'is-active' : ''} onClick={() => change('os', 'Windows')}>Windows</button>
+            <button type="button" className={selection.os === 'Linux' ? 'is-active' : ''} onClick={() => change('os', 'Linux')}>Linux</button>
+          </div>
+        </div>
+
+        <div className="fps-spec-field">
+          <span className="fps-spec-label">Ray Tracing</span>
+          <div className="fps-seg">
+            <button type="button" className={!selection.rayTracing ? 'is-active' : ''} onClick={() => change('rayTracing', false)}>Kapalı</button>
+            <button type="button" className={selection.rayTracing ? 'is-active' : ''} onClick={() => change('rayTracing', true)}>Açık</button>
+          </div>
+        </div>
+      </form>
+
+      <DataState loading={loading} error={error} empty={!results.length && !loading && !error}>
+        {heroResult && (
+          <section className="fps-hero-card">
+            <div className="fps-hero-left">
+              <div className="fps-hero-badges">
+                <span className="fps-hero-tag">{heroResult.isFocused ? 'Seçili port tahmini' : 'Sisteminde en yüksek FPS'}</span>
+                <span className={`fps-playable-pill ${heroResult.fps >= 30 ? 'is-playable' : 'is-low'}`}>
+                  {heroResult.fps >= 30 ? '30+ FPS Akıcı' : '30 FPS Altı'}
+                </span>
+              </div>
+              <div className="fps-hero-title">
+                <PortAvatarImg port={heroPortObj} className="fps-hero-avatar" fallbackClassName="fps-hero-avatar pt-avatar-fallback" />
+                <div>
+                  <h2>{heroResult.name}</h2>
+                  <small>{selection.gpu || 'Tüm kartlar'} · {selection.rayTracing ? 'RT Açık' : 'RT Kapalı'} · {selection.os}</small>
+                </div>
+              </div>
+              <div className="fps-hero-chips">
+                <span>Tahmini aralık: <b>{heroResult.low}–{heroResult.high} FPS</b></span>
+                <span>%1 Düşük: <b>{heroResult.onePercentLow} FPS</b></span>
+                <span>Dayanak: <b>{heroResult.exactGpuCount > 0 ? `${heroResult.exactGpuCount} birebir` : `${heroResult.reports} benzer`} test</b></span>
+                <span className={`fps-conf-pill is-${heroResult.confidence}`}>
+                  <i className="fps-conf-bars"><em /><em /><em /></i>
+                  {CONF_LABELS[heroResult.confidence]} güven
+                </span>
+              </div>
+            </div>
+
+            <div className="fps-hero-right">
+              <div className="fps-hero-number">
+                <strong>{heroResult.fps}</strong>
+                <span>FPS</span>
+              </div>
+              <div className="fps-hero-actions">
+                {heroPortObj?.repo && (
+                  <button type="button" className="fps-hero-btn" onClick={() => openSafeUrl(heroPortObj.repo, setMessage)}>
+                    <Icon name="github" size={13} /> GitHub
+                  </button>
+                )}
+                <button type="button" className="fps-hero-btn is-primary" onClick={() => onNavigate?.('Port Takibi')}>
+                  Port Takibi <Icon name="arrow" size={13} />
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        <div className="fps-table-card">
+          <div className="fps-axis-header">
+            <span>Port & Güven</span>
+            <div className="fps-axis-scale">
+              <span>0 FPS</span>
+              <span className="is-30">30 FPS hedef</span>
+              <span>60+ FPS</span>
+            </div>
+            <span className="fps-axis-right">Tahmin</span>
+          </div>
+
+          <div className="fps-rows">
+            {results.map((result) => {
+              const portObj = portLookup.get(result.id) || portLookup.get(result.name.toLowerCase()) || { name: result.name };
+              const isOpen = expandedId === result.id;
+              const bandStart = clampFpsPos(result.low);
+              const bandEnd = clampFpsPos(result.high);
+              const midPos = clampFpsPos(result.fps);
+              const target30Pos = clampFpsPos(30);
+
+              return (
+                <div className={`fps-row ${isOpen ? 'is-open' : ''} ${heroResult?.id === result.id ? 'is-hero-match' : ''}`} key={result.id}>
+                  <button
+                    type="button"
+                    className="fps-row-summary"
+                    onClick={() => setExpandedId((current) => (current === result.id ? null : result.id))}
+                    aria-expanded={isOpen}
+                  >
+                    <div className="fps-row-name">
+                      <PortAvatarImg port={portObj} className="fps-row-avatar" fallbackClassName="fps-row-avatar pt-avatar-fallback" />
+                      <div>
+                        <b>{result.name}</b>
+                        <div className="fps-row-chips">
+                          <span>%1 düşük {result.onePercentLow}</span>
+                          <span>{result.reports} rapor</span>
+                          <span className={`fps-conf-pill is-${result.confidence}`}>
+                            <i className="fps-conf-bars"><em /><em /><em /></i>
+                            {CONF_LABELS[result.confidence]}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="fps-track" aria-hidden="true">
+                      <span className="fps-track-30" style={{ left: `${target30Pos}%` }} />
+                      <span className="fps-track-base" />
+                      <span
+                        className="fps-track-band"
+                        style={{ left: `${bandStart}%`, width: `${Math.max(2, bandEnd - bandStart)}%` }}
+                      />
+                      <span className={`fps-track-dot ${result.fps >= 30 ? 'is-good' : 'is-low'}`} style={{ left: `${midPos}%` }} />
+                    </div>
+
+                    <div className="fps-row-value">
+                      <strong>{result.fps}<span>FPS</span></strong>
+                      <small>{result.low}–{result.high}</small>
+                    </div>
+
+                    <Icon name="chevron" size={16} />
+                  </button>
+
+                  {isOpen && (
+                    <div className="fps-row-body">
+                      <FpsScatterPlot result={result} />
+                      <div className="fps-detail-tiles">
+                        <div><small>Tahmini Medyan</small><b>{result.fpsExact} FPS</b></div>
+                        <div><small>Tahmini Aralık</small><b>{result.low}–{result.high} FPS</b></div>
+                        <div><small>%1 Düşük</small><b>{result.onePercentLow} FPS</b></div>
+                        <div><small>Birebir / Toplam</small><b>{result.exactGpuCount} / {result.reports}</b></div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <details className="fps-how-card">
+          <summary>Tahmin nasıl hesaplanır?</summary>
+          <ol>
+            <li><b>Yalnızca gerçek test raporları:</b> Son {meta.days} günde gerçek kullanıcıların gönderdiği donanım ve FPS kayıtları kullanılır (1440p → 4K upscaled, Frame Generation kapalı).</li>
+            <li><b>Benzer donanım ağırlığı:</b> Seçtiğin ekran kartına birebir uyan testler en yüksek ağırlığı alır; ardından aynı marka GPU, işlemci, RAM ve işletim sistemi benzerliği hesaba katılır.</li>
+            <li><b>Ray Tracing ayrımı:</b> RT Açık ve RT Kapalı verileri asla karıştırılmaz.</li>
+            <li><b>Aralık ve %1 düşük:</b> Gösterilen çubuk beklenen %10–%90 performans aralığını, orta nokta ise ağırlıklı medyan FPS değerini gösterir.</li>
+          </ol>
+        </details>
+      </DataState>
+
+      {message && <div className="inline-message"><StatusDot color="orange" /> {message}</div>}
+    </section>
+  );
 }
 
 export function InstalledModsPage() {

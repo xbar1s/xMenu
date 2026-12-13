@@ -107,20 +107,10 @@ function getIconPath() {
 
 function setupJumpList() {
   if (process.platform !== 'win32') return;
-  const iconPath = fs.existsSync(getIcoPath()) ? getIcoPath() : process.execPath;
   try {
-    app.setUserTasks([
-      {
-        program: process.execPath,
-        arguments: '',
-        iconPath,
-        iconIndex: 0,
-        title: 'xMenu',
-        description: 'xMenu uygulamasını başlat',
-      },
-    ]);
+    app.setUserTasks([]);
   } catch {
-    // Ignore Jump List registration errors.
+    // Ignore Jump List cleanup errors.
   }
 }
 

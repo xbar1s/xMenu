@@ -205,7 +205,22 @@ export async function getPorts() {
   return ports;
 }
 
-export async function getSamples() {
+function inferGpuVendor(name) {
+  const s = String(name || '').toUpperCase();
+  if (s.includes('RTX') || s.includes('GTX') || s.includes('NVIDIA') || s.includes('GEFORCE')) return 'NVIDIA';
+  if (s.includes('RX ') || s.includes('RADEON') || s.includes('AMD')) return 'AMD';
+  if (s.includes('ARC') || s.includes('INTEL')) return 'Intel';
+  return 'Other';
+}
+
+function inferCpuVendor(name) {
+  const s = String(name || '').toUpperCase();
+  if (s.includes('RYZEN') || s.includes('THREADRIPPER') || s.includes('AMD')) return 'AMD';
+  if (s.includes('CORE') || s.includes('XEON') || s.includes('CELERON') || s.includes('INTEL')) return 'Intel';
+  return 'Other';
+}
+
+export async function getSamplesBundle() {
   const raw = await request('/api/lab/samples');
   const gpus = Array.isArray(raw.gpus) ? raw.gpus : [];
   const cpus = Array.isArray(raw.cpus) ? raw.cpus : [];
@@ -221,9 +236,12 @@ export async function getSamples() {
         if (!gpu || !cpu || Number(reached) < 4 || Number(fps) <= 0) return;
         samples.push({
           id: `${build.id}-${mode}-${index}`,
+          buildId: build.id,
           port: build.name ?? build.id,
           gpu,
+          gpuVendor: inferGpuVendor(gpu),
           cpu,
+          cpuVendor: inferCpuVendor(cpu),
           ram: Number(ram),
           os: os === 1 ? 'Windows' : os === 2 ? 'Linux' : '',
           rayTracing: mode === 'on',
@@ -236,57 +254,117 @@ export async function getSamples() {
     });
   });
 
+  return {
+    samples,
+    gpus,
+    cpus,
+    at: raw.at ?? Date.now(),
+    days: Number(raw.days ?? 30),
+  };
+}
+
+export async function getSamples() {
+  const { samples } = await getSamplesBundle();
   return samples;
 }
 
-function sampleValue(sample, keys) {
-  return keys.map((key) => sample[key]).find(Boolean);
-}
-
-function similarityScore(sample, selection) {
-  let score = 0;
-  if (sampleValue(sample, ['gpu', 'gpuName']) === selection.gpu) score += 5;
-  if (sampleValue(sample, ['cpu', 'cpuName']) === selection.cpu) score += 3;
-  if (Number(sample.ram) === Number(selection.ram)) score += 2;
-  if (sampleValue(sample, ['os', 'platform']) === selection.os) score += 1;
-  if (Boolean(sample.rayTracing ?? sample.ray_tracing) === Boolean(selection.rayTracing)) score += 1;
-  return score;
-}
-
-function percentile(values, ratio) {
-  if (!values.length) return 0;
-  const index = (values.length - 1) * ratio;
-  const lower = Math.floor(index);
-  const upper = Math.ceil(index);
-  if (lower === upper) return values[lower];
-  return values[lower] + (values[upper] - values[lower]) * (index - lower);
+function weightedQuantile(pairs, q) {
+  const sorted = pairs.filter(([val, weight]) => Number.isFinite(val) && weight > 0).sort((a, b) => a[0] - b[0]);
+  const total = sorted.reduce((sum, [, weight]) => sum + weight, 0);
+  if (!total) return 0;
+  let acc = 0;
+  for (let i = 0; i < sorted.length; i += 1) {
+    const [val, weight] = sorted[i];
+    const mid = acc + weight / 2;
+    if (mid / total >= q) {
+      if (i === 0) return val;
+      const [prevVal, prevWeight] = sorted[i - 1];
+      const prevMid = acc - prevWeight / 2;
+      const ratio = Math.max(0, Math.min(1, (q * total - prevMid) / (mid - prevMid)));
+      return prevVal + (val - prevVal) * ratio;
+    }
+    acc += weight;
+  }
+  return sorted[sorted.length - 1][0];
 }
 
 export function estimateFps(samples, selection) {
-  const reports = samples
-    .map((sample) => ({ sample, score: similarityScore(sample, selection), fps: Number(sample.fps) }))
-    .filter((item) => Number.isFinite(item.fps) && item.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 80);
+  const wantRt = Boolean(selection.rayTracing);
+  const wantGpu = selection.gpu || '';
+  const wantGpuVendor = wantGpu ? inferGpuVendor(wantGpu) : '';
+  const wantCpu = selection.cpu || '';
+  const wantCpuVendor = wantCpu ? inferCpuVendor(wantCpu) : '';
+  const wantRam = Number(selection.ram) || 0;
+  const wantOs = selection.os || 'Windows';
+
   const byPort = new Map();
-  reports.forEach(({ sample, fps }) => {
-    const key = sample.port ?? sample.portName ?? sample.name;
+  samples.forEach((sample) => {
+    if (Boolean(sample.rayTracing) !== wantRt) return;
+    if (!Number.isFinite(sample.fps) || sample.fps <= 0) return;
+
+    const exactGpu = wantGpu ? sample.gpu === wantGpu : false;
+    const sameGpuVendor = wantGpuVendor ? sample.gpuVendor === wantGpuVendor : true;
+    if (wantGpu && !exactGpu && !sameGpuVendor) return;
+
+    let weight = exactGpu ? 6 : 1;
+    if (wantCpu) {
+      if (sample.cpu === wantCpu) weight += 2.5;
+      else if (sample.cpuVendor === wantCpuVendor) weight += 0.6;
+    }
+    if (wantRam > 0 && sample.ram > 0) {
+      const ramDiff = Math.abs(sample.ram - wantRam);
+      if (ramDiff === 0) weight += 1.5;
+      else if (ramDiff <= 16) weight += 0.7;
+    }
+    if (sample.os === wantOs) weight += 1.5;
+
+    const key = sample.buildId || sample.port;
     if (!key) return;
-    if (!byPort.has(key)) byPort.set(key, []);
-    byPort.get(key).push({ fps, low: Number(sample.low) > 0 ? Number(sample.low) : null });
+    if (!byPort.has(key)) byPort.set(key, { id: key, name: sample.port, rows: [] });
+    byPort.get(key).rows.push({
+      fps: sample.fps,
+      low: sample.low,
+      weight,
+      exactGpu,
+      os: sample.os,
+    });
   });
-  return [...byPort.entries()].map(([name, values]) => {
-    const fpsValues = values.map((item) => item.fps).sort((a, b) => a - b);
-    const lowValues = values.map((item) => item.low).filter(Number.isFinite).sort((a, b) => a - b);
+
+  return [...byPort.values()].map((group) => {
+    const exactRows = group.rows.filter((row) => row.exactGpu);
+    const pool = (exactRows.length >= 2 ? exactRows : group.rows)
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, 40);
+
+    const fpsPairs = pool.map((row) => [row.fps, row.weight]);
+    const lowPairs = pool.filter((row) => Number.isFinite(row.low) && row.low > 0).map((row) => [row.low, row.weight]);
+
+    const medianFps = weightedQuantile(fpsPairs, 0.5);
+    const lowFps = weightedQuantile(fpsPairs, 0.1);
+    const highFps = weightedQuantile(fpsPairs, 0.9);
+    const onePct = lowPairs.length ? weightedQuantile(lowPairs, 0.5) : weightedQuantile(fpsPairs, 0.01);
+
+    const exactGpuCount = exactRows.length;
+    const confidence = exactGpuCount >= 4 || (exactGpuCount >= 2 && pool.length >= 6)
+      ? 'high'
+      : exactGpuCount >= 1 || pool.length >= 8
+        ? 'medium'
+        : 'low';
+
     return {
-      name,
-      fps: Math.round(percentile(fpsValues, .5)),
-      low: Math.round(percentile(fpsValues, .1)),
-      high: Math.round(percentile(fpsValues, .9)),
-      onePercentLow: Math.round(lowValues.length ? percentile(lowValues, .5) : percentile(fpsValues, .01)),
-      reports: values.length,
+      id: group.id,
+      name: group.name,
+      fps: Math.round(medianFps),
+      fpsExact: Number(medianFps.toFixed(1)),
+      low: Math.round(lowFps),
+      high: Math.round(highFps),
+      onePercentLow: Math.round(onePct),
+      reports: pool.length,
+      exactGpuCount,
+      confidence,
+      points: pool.slice(0, 32).map((row) => ({ fps: row.fps, exact: row.exactGpu })),
     };
-  }).sort((a, b) => b.fps - a.fps);
+  }).sort((a, b) => b.fps - a.fps || b.exactGpuCount - a.exactGpuCount || b.reports - a.reports);
 }
 
 const SNAPSHOT_KEY = 'xmenu_port_snapshot_v1';
@@ -370,4 +448,4 @@ export function syncPortChangeEvents(ports) {
   return merged;
 }
 
-export const portWatchApi = { getMods, getPorts, getPortsBundle, getSamples, estimateFps, syncPortChangeEvents };
+export const portWatchApi = { getMods, getPorts, getPortsBundle, getSamples, getSamplesBundle, estimateFps, syncPortChangeEvents };

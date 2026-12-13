@@ -5,7 +5,6 @@ xMenu, portların güncel ilerleme durumlarını, performans verilerini ve mod e
 - **Detaylı Port Takibi:** Her port için aşama çubukları (`Exe runs` → `Playable`), kare hızı (`FPS`), grafik kalitesi, bellek kullanımı (`VRAM | RAM`), saatlik çökme oranı, `RT Off / RT On` karşılaştırması, GPU/OS dağılımı ve özellik matrisini inceleyin.
 - **FPS Tahmini (Donanım Simülatörü):** Ekran kartı (otomatik algılama destekli), işlemci, RAM, işletim sistemi ve Ray Tracing seçiminize göre portların tahmini FPS aralığını, `%1 düşük` değerlerini ve gerçek test dağılım grafiklerini görün.
 - **Mod Kataloğu:** Kategorilere ve uyumlu portlara göre modları arayın, detaylarını ve sürüm bağlantılarını görüntüleyin.
-- **Masaüstü Entegrasyonu:** Şeffaf `X` açılış animasyonu, özel imleç ve Discord Rich Presence desteği.
 
  Kurulum
 1. **Releases** bölümünden `xMenu-1.0.0-Setup.exe` dosyasını indirin.

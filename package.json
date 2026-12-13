@@ -1,42 +1,35 @@
 {
   "name": "xmenu",
   "private": true,
-  "version": "2.1.0",
-  "description": "xMenu masaüstü mod launcher",
+  "version": "1.0.0",
+  "description": "xMenu Windows masaüstü mod kataloğu ve performans uygulaması",
   "author": "xbar1s",
-  "type": "module",
   "main": "electron/main.js",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --base=./",
+    "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "electron:dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && electron .\"",
-    "dist": "npm run build && electron-builder",
-    "dist:win": "npm run build && electron-builder --win --dir"
+    "electron": "electron .",
+    "package:desktop": "npm run build && electron-builder --win nsis",
+    "dist:win": "npm run package:desktop"
   },
   "dependencies": {
-    "framer-motion": "^11.18.2",
-    "lucide-react": "^0.468.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-router-dom": "^7.1.1",
-    "recharts": "^2.15.0"
+    "@vitejs/plugin-react": "latest",
+    "discord-rpc": "^4.0.1",
+    "react": "latest",
+    "react-dom": "latest",
+    "vite": "latest"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
-    "concurrently": "^9.1.2",
-    "electron": "^33.4.11",
-    "electron-builder": "^25.1.8",
-    "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.17",
-    "vite": "^6.0.7",
-    "wait-on": "^8.0.2"
+    "electron": "latest",
+    "electron-builder": "latest",
+    "typescript": "latest"
   },
   "build": {
     "appId": "com.xbar1s.xmenu",
     "productName": "xMenu",
-    "icon": "build/icon.ico",
+    "icon": "uygulamalogosu.png",
     "directories": {
       "output": "release"
     },
@@ -47,17 +40,13 @@
     ],
     "extraResources": [
       {
-        "from": "xMenu.cmd",
-        "to": "xMenu.cmd"
-      },
-      {
-        "from": "build/icon.png",
+        "from": "uygulamalogosu.png",
         "to": "icon.png"
       }
     ],
     "win": {
       "signAndEditExecutable": false,
-      "icon": "build/icon.ico",
+      "icon": "uygulamalogosu.png",
       "target": [
         {
           "target": "nsis",

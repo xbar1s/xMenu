@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>xMenu Intro</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .intro {
+      width: 240px;
+      height: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: introOut 0.35s ease 3.3s forwards;
+    }
+
+    svg {
+      width: 140px;
+      height: 100px;
+      overflow: visible;
+    }
+
+    .x {
+      fill: none;
+      stroke: #ffffff;
+      stroke-width: 4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 37;
+      stroke-dashoffset: 37;
+      filter: drop-shadow(0 0 0px white);
+      animation:
+        drawX 1.7s cubic-bezier(.4, 0, .2, 1) forwards,
+        xGlow 0.8s ease-in-out 1.7s 2;
+    }
+
+    @keyframes drawX {
+      to {
+        stroke-dashoffset: 0;
+      }
+    }
+
+    @keyframes xGlow {
+      0%,
+      100% {
+        filter: drop-shadow(0 0 0px white);
+        stroke-width: 4;
+      }
+      50% {
+        filter:
+          drop-shadow(0 0 5px white)
+          drop-shadow(0 0 12px white)
+          drop-shadow(0 0 24px white);
+        stroke-width: 5;
+      }
+    }
+
+    @keyframes introOut {
+      to {
+        opacity: 0;
+        transform: scale(0.94);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="intro">
+    <svg viewBox="0 0 120 80">
+      <path class="x" d="M34 14 L60 40" />
+      <path class="x" d="M86 66 L60 40" />
+      <path class="x" d="M86 14 L60 40" />
+      <path class="x" d="M34 66 L60 40" />
+    </svg>
+  </div>
+</body>
+</html>

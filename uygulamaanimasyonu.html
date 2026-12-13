@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>X Intro Animation</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent;
+            overflow: hidden;
+        }
+
+        .intro {
+            width: 200px;
+            height: 200px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        svg {
+            width: 140px;
+            height: 100px;
+            overflow: visible;
+        }
+
+        .x {
+            fill: none;
+            stroke: #ffffff;
+            stroke-width: 4;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+
+            stroke-dasharray: 37;
+            stroke-dashoffset: 37;
+
+            filter: drop-shadow(0 0 0px white);
+
+            animation:
+                drawX 4s cubic-bezier(.4, 0, .2, 1) forwards,
+                xGlow 1s ease-in-out 4s 3;
+        }
+
+        /* X çizimi */
+        @keyframes drawX {
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        /* X çevresinde beyaz parlama */
+        @keyframes xGlow {
+
+            0%,
+            100% {
+                filter: drop-shadow(0 0 0px white);
+                stroke-width: 4;
+            }
+
+            50% {
+                filter:
+                    drop-shadow(0 0 5px white) drop-shadow(0 0 12px white) drop-shadow(0 0 24px white);
+                stroke-width: 5;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="intro">
+        <svg viewBox="0 0 120 80">
+
+            <!-- X dört uçtan merkeze çizilir -->
+            <path class="x" d="M34 14 L60 40" />
+            <path class="x" d="M86 66 L60 40" />
+            <path class="x" d="M86 14 L60 40" />
+            <path class="x" d="M34 66 L60 40" />
+
+        </svg>
+    </div>
+
+</body>
+
+</html>

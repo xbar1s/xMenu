@@ -4,9 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const DiscordRPC = require('discord-rpc');
+const { checkForUpdate, downloadAndInstallUpdate } = require('./updater');
 
 const PORTWATCH_ORIGIN = 'https://portwatch-vi.xyz';
-const GITHUB_RELEASES_URL = 'https://api.github.com/repos/xbar1s/xMenu/releases/latest';
 const GITHUB_RELEASE_ORIGIN = 'https://github.com';
 const DISCORD_ORIGIN = 'https://discord.com';
 const DISCORD_CLIENT_ID = '1514687192318873691';
@@ -243,15 +243,6 @@ async function fetchPortWatch(value) {
   return response.json();
 }
 
-async function checkForUpdate() {
-  const response = await fetch(GITHUB_RELEASES_URL, { headers: { Accept: 'application/vnd.github+json' } });
-  if (!response.ok) throw new Error(`Güncelleme kontrolü başarısız oldu (${response.status}).`);
-  const release = await response.json();
-  const latest = String(release.tag_name || '').replace(/^v/, '');
-  const current = app.getVersion().replace(/^v/, '');
-  return { current, latest, hasUpdate: latest.length > 0 && latest !== current, releaseUrl: release.html_url };
-}
-
 ipcMain.handle('launch-xmenu-cmd', () => {
   const installerPath = resolveInstallerPath();
   if (!fs.existsSync(installerPath)) throw new Error('xMenu.cmd bulunamadı.');
@@ -269,7 +260,17 @@ ipcMain.handle('launch-xmenu-cmd', () => {
 ipcMain.handle('fetch-portwatch', (_event, url) => fetchPortWatch(url));
 ipcMain.handle('get-version', () => app.getVersion());
 ipcMain.handle('set-discord-activity', (_event, page) => setDiscordActivity(page));
-ipcMain.handle('check-for-update', () => checkForUpdate());
+ipcMain.handle('check-for-update', (_event, options) => checkForUpdate({ force: Boolean(options?.force) }));
+ipcMain.handle('download-update', async (event) => {
+  try {
+    return await downloadAndInstallUpdate(event.sender);
+  } catch (error) {
+    if (event.sender && !event.sender.isDestroyed()) {
+      event.sender.send('update-progress', { phase: 'error', message: error.message });
+    }
+    throw error;
+  }
+});
 ipcMain.handle('open-external', (_event, value) => {
   if (!isAllowedExternalUrl(value, [PORTWATCH_ORIGIN, GITHUB_RELEASE_ORIGIN, DISCORD_ORIGIN])) throw new Error('Bu harici adrese izin verilmiyor.');
   return shell.openExternal(value);

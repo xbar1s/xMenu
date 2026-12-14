@@ -18,3 +18,22 @@ export async function getAppVersion() {
   const bridge = getDesktopApi();
   return bridge?.getVersion ? bridge.getVersion() : 'web-preview';
 }
+
+export async function checkForUpdate(options = {}) {
+  const bridge = getDesktopApi();
+  if (!bridge?.checkForUpdate) throw new Error('Güncelleme kontrolü masaüstü uygulamasında kullanılabilir.');
+  return bridge.checkForUpdate(options);
+}
+
+export async function downloadUpdate() {
+  const bridge = getDesktopApi();
+  if (!bridge?.downloadUpdate) throw new Error('Güncelleme indirme masaüstü uygulamasında kullanılabilir.');
+  return bridge.downloadUpdate();
+}
+
+export function onUpdateProgress(callback) {
+  const bridge = getDesktopApi();
+  if (!bridge?.onUpdateProgress) return () => {};
+  return bridge.onUpdateProgress(callback);
+}
+

@@ -4,7 +4,7 @@ import { Icon } from './components/Icon';
 import { PortAvatarImg } from './components/PortAvatar';
 import { StatusDot } from './components/StatusDot';
 import { FpsEstimatorPage, InstalledModsPage, ModCatalogPage, PortTrackerPage } from './pages/PortWatchPages';
-import { openExternal } from './services/api';
+import { checkForUpdate, downloadUpdate, getAppVersion, onUpdateProgress, openExternal } from './services/api';
 import { portWatchApi } from './services/portwatch';
 import './styles.css';
 
@@ -55,7 +55,7 @@ function computePinPositions(pins) {
 
 function OverallProgressSection({ ports, meta, error, onNavigate }) {
   const ranked = useMemo(
-    () => [...ports].filter((item) => Number(item.score) > 0).sort((a, b) => b.score - a.score),
+    () => [...ports].filter((item) => portWatchApi.assessPortTrust(item).trusted).sort((a, b) => b.score - a.score),
     [ports],
   );
   const leader = ranked[0];
@@ -231,7 +231,8 @@ function formatTimeAgo(timestamp) {
 
 function buildEfficiencyNotifications(ports) {
   const items = [];
-  ports.forEach((port) => {
+  const trustedPorts = ports.filter((port) => portWatchApi.assessPortTrust(port).trusted);
+  trustedPorts.forEach((port) => {
     const off = port.modes?.off;
     const on = port.modes?.on;
     if (off?.fps && on?.fps) {
@@ -257,8 +258,8 @@ function buildEfficiencyNotifications(ports) {
     }
   });
 
-  const lowMemPorts = [...ports]
-    .filter((port) => port.status === 'testing' && (port.fps || port.gta?.fps) && (port.gta?.ramGb || port.gta?.vramGb))
+  const lowMemPorts = [...trustedPorts]
+    .filter((port) => (port.fps || port.gta?.fps) && (port.gta?.ramGb || port.gta?.vramGb))
     .sort((a, b) => (b.fps || 0) - (a.fps || 0))
     .slice(0, 4);
 
@@ -382,6 +383,155 @@ function PortNotificationsSection({ ports, events, meta, loading, refreshing, la
   );
 }
 
+function formatBytes(bytes) {
+  const value = Number(bytes) || 0;
+  if (value <= 0) return '';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let index = 0;
+  let size = value;
+  while (size >= 1024 && index < units.length - 1) {
+    size /= 1024;
+    index += 1;
+  }
+  return `${size.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+}
+
+function readUpdateError(reason) {
+  const raw = String(reason?.message || reason || '').trim();
+  return raw.replace(/^Error invoking remote method '[^']+':\s*/i, '').replace(/^Error:\s*/i, '') || 'Güncelleme alınamadı.';
+}
+
+function UpdateTile({ onVersion }) {
+  const [phase, setPhase] = useState('checking');
+  const [info, setInfo] = useState(null);
+  const [progress, setProgress] = useState({ percent: 0, received: 0, total: 0 });
+  const [message, setMessage] = useState('');
+
+  const runCheck = useCallback(async (force = false) => {
+    if (!window.xMenuDesktop?.checkForUpdate) {
+      setPhase('unsupported');
+      return;
+    }
+    setPhase('checking');
+    setMessage('');
+    try {
+      const result = await checkForUpdate({ force });
+      setInfo(result);
+      onVersion?.(result.current);
+      setPhase(result.hasUpdate ? 'available' : 'latest');
+    } catch (reason) {
+      setMessage(readUpdateError(reason));
+      setPhase('error');
+    }
+  }, [onVersion]);
+
+  useEffect(() => {
+    runCheck(false);
+  }, [runCheck]);
+
+  useEffect(() => onUpdateProgress((payload) => {
+    if (!payload) return;
+    if (payload.phase === 'downloading') {
+      setPhase('downloading');
+      setProgress({
+        percent: Number(payload.percent) || 0,
+        received: Number(payload.received) || 0,
+        total: Number(payload.total) || 0,
+      });
+    } else if (payload.phase === 'installing') {
+      setPhase('installing');
+      setProgress((prev) => ({ ...prev, percent: 100 }));
+    } else if (payload.phase === 'error') {
+      setMessage(payload.message || 'Güncelleme indirilemedi.');
+      setPhase('error');
+    }
+  }), []);
+
+  const startDownload = async () => {
+    setPhase('downloading');
+    setMessage('');
+    setProgress({ percent: 0, received: 0, total: Number(info?.asset?.size) || 0 });
+    try {
+      await downloadUpdate();
+    } catch (reason) {
+      setMessage(readUpdateError(reason));
+      setPhase('error');
+    }
+  };
+
+  const openReleasePage = () => {
+    const bridge = window.xMenuDesktop;
+    if (!info?.releaseUrl || !(bridge?.openReleasePage || bridge?.openExternal)) return;
+    const request = bridge.openReleasePage ? bridge.openReleasePage(info.releaseUrl) : bridge.openExternal(info.releaseUrl);
+    Promise.resolve(request).catch((reason) => {
+      setMessage(readUpdateError(reason));
+      setPhase('error');
+    });
+  };
+
+  const handleClick = () => {
+    if (phase === 'checking' || phase === 'downloading' || phase === 'installing') return;
+    if (phase === 'available') {
+      if (info?.canAutoInstall) startDownload();
+      else openReleasePage();
+      return;
+    }
+    runCheck(true);
+  };
+
+  if (phase === 'unsupported') return null;
+
+  const percent = Math.max(0, Math.min(100, progress.percent || 0));
+  const progressTotal = progress.total || Number(info?.asset?.size) || 0;
+  const sizeText = formatBytes(progressTotal);
+  const iconName = {
+    checking: 'refresh',
+    latest: 'check',
+    available: 'download',
+    downloading: 'download',
+    installing: 'refresh',
+    error: 'alert',
+  }[phase] || 'download';
+  const titles = {
+    checking: 'Güncellemeler kontrol ediliyor',
+    latest: 'Güncel sürümdesin',
+    available: `v${info?.latest ?? ''} hazır`,
+    downloading: `İndiriliyor %${percent}`,
+    installing: 'Kurulum başlatılıyor',
+    error: 'Güncelleme alınamadı',
+  };
+  const details = {
+    checking: info?.current ? `v${info.current} kontrol ediliyor` : 'GitHub sürümleri',
+    latest: `v${info?.current ?? ''} · Yeniden kontrol et`,
+    available: info?.canAutoInstall ? `Güncelle · ${sizeText || 'GitHub'}` : 'Sürüm sayfasını aç',
+    downloading: `${formatBytes(progress.received) || '0 B'} / ${sizeText || '...'}`,
+    installing: 'xMenu yeniden açılacak',
+    error: message || 'Yeniden dene',
+  };
+
+  return (
+    <button
+      type="button"
+      className={`update-tile is-${phase}`}
+      onClick={handleClick}
+      disabled={phase === 'downloading' || phase === 'installing'}
+      title={phase === 'error' ? message : `xMenu v${info?.current ?? ''} · GitHub sürümleri`}
+    >
+      <span className="update-icon"><Icon name={iconName} size={16} /></span>
+      <span className="update-copy">
+        <b>{titles[phase]}</b>
+        <small>{details[phase]}</small>
+        {(phase === 'downloading' || phase === 'installing') && (
+          <span className="update-progress">
+            <i style={{ width: `${phase === 'installing' ? 100 : percent}%` }} />
+          </span>
+        )}
+      </span>
+      <span className="update-arrow"><Icon name="arrow" size={14} /></span>
+    </button>
+  );
+}
+
 const LIVE_REFRESH_MS = 5 * 60_000;
 
 function Dashboard({ onNavigate }) {
@@ -470,6 +620,13 @@ function App() {
   const [focusedEstimatePort, setFocusedEstimatePort] = useState(null);
   const [showMobileNav, setShowMobileNav] = useState(false);
   const [externalMessage, setExternalMessage] = useState('');
+  const [appVersion, setAppVersion] = useState('');
+
+  useEffect(() => {
+    getAppVersion()
+      .then((value) => setAppVersion(value === 'web-preview' ? '' : value))
+      .catch(() => {});
+  }, []);
 
   const navigate = (page, options = {}) => {
     setActivePage(page);
@@ -497,13 +654,14 @@ function App() {
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <UpdateTile onVersion={setAppVersion} />
           <button className="help-tile" onClick={openDiscordProfile}>
             <span className="support-icon"><Icon name="help" size={17} /></span>
             <span><b>Yardıma mı ihtiyacın var?</b><small>Merkezimizi ziyaret et</small></span>
             <Icon name="arrow" size={15} />
           </button>
           <div className="sidebar-footer">
-            <span>v1.0.0</span>
+            <span>v{appVersion || '1.0.0'}</span>
           </div>
         </div>
       </aside>

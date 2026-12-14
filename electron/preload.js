@@ -6,10 +6,16 @@ contextBridge.exposeInMainWorld('xMenuDesktop', {
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   getVersion: () => ipcRenderer.invoke('get-version'),
   setDiscordActivity: (page) => ipcRenderer.invoke('set-discord-activity', page),
-  checkForUpdate: () => ipcRenderer.invoke('check-for-update'),
+  checkForUpdate: (options) => ipcRenderer.invoke('check-for-update', options),
+  downloadUpdate: () => ipcRenderer.invoke('download-update'),
   openReleasePage: (url) => ipcRenderer.invoke('open-release-page', url),
   windowControl: (action) => ipcRenderer.invoke('window-control', action),
   isMaximized: () => ipcRenderer.invoke('window-is-maximized'),
+  onUpdateProgress: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('update-progress', listener);
+    return () => ipcRenderer.removeListener('update-progress', listener);
+  },
   onMaximizedChanged: (callback) => {
     const listener = (_event, maximized) => callback(maximized);
     ipcRenderer.on('window-maximized', listener);

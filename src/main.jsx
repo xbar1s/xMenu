@@ -4,7 +4,7 @@ import { Icon } from './components/Icon';
 import { PortAvatarImg } from './components/PortAvatar';
 import { StatusDot } from './components/StatusDot';
 import { FpsEstimatorPage, InstalledModsPage, ModCatalogPage, PortTrackerPage } from './pages/PortWatchPages';
-import { checkForUpdate, downloadUpdate, getAppVersion, onUpdateProgress, openExternal } from './services/api';
+import { checkForUpdate, downloadUpdate, getAppVersion, getMachineName, onUpdateProgress, openExternal } from './services/api';
 import { portWatchApi } from './services/portwatch';
 import './styles.css';
 
@@ -534,7 +534,7 @@ function UpdateTile({ onVersion }) {
 
 const LIVE_REFRESH_MS = 5 * 60_000;
 
-function Dashboard({ onNavigate }) {
+function Dashboard({ onNavigate, machineName }) {
   const [ports, setPorts] = useState([]);
   const [meta, setMeta] = useState(null);
   const [events, setEvents] = useState([]);
@@ -595,7 +595,7 @@ function Dashboard({ onNavigate }) {
       <section className="hero-row">
         <div>
           <p className="eyebrow">{todayLabel}</p>
-          <h1>Hoş geldin, <span>xMenu</span></h1>
+          <h1>Hoş geldin, <span>{machineName || 'xMenu'}</span></h1>
           <p className="hero-copy">Canlı port ilerlemeleri, performans değişimleri ve bellek kazanımları tek ekranda.</p>
         </div>
       </section>
@@ -621,10 +621,14 @@ function App() {
   const [showMobileNav, setShowMobileNav] = useState(false);
   const [externalMessage, setExternalMessage] = useState('');
   const [appVersion, setAppVersion] = useState('');
+  const [machineName, setMachineName] = useState('');
 
   useEffect(() => {
     getAppVersion()
       .then((value) => setAppVersion(value === 'web-preview' ? '' : value))
+      .catch(() => {});
+    getMachineName()
+      .then((value) => setMachineName(value.trim()))
       .catch(() => {});
   }, []);
 
@@ -671,7 +675,7 @@ function App() {
           <div className="breadcrumb"><b>{activePage}</b></div>
         </header>
         <div className="page-content">
-          {activePage === 'Genel Bakış' ? <Dashboard onNavigate={navigate} /> :
+          {activePage === 'Genel Bakış' ? <Dashboard onNavigate={navigate} machineName={machineName} /> :
             activePage === 'Mod Kataloğu' ? <ModCatalogPage /> :
             activePage === 'Port Takibi' ? <PortTrackerPage onOpenEstimate={(port) => navigate('FPS Tahmini', { estimatePort: port })} /> :
             activePage === 'FPS Tahmini' ? <FpsEstimatorPage focusedPort={focusedEstimatePort} onClearFocus={() => setFocusedEstimatePort(null)} onNavigate={navigate} /> :

@@ -1,7 +1,7 @@
 {
   "name": "xmenu",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "xMenu Windows masaüstü mod kataloğu ve performans uygulaması",
   "author": "xbar1s",
   "main": "electron/main.js",

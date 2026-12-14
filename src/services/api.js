@@ -19,6 +19,16 @@ export async function getAppVersion() {
   return bridge?.getVersion ? bridge.getVersion() : 'web-preview';
 }
 
+export async function getMachineName() {
+  const bridge = getDesktopApi();
+  if (!bridge?.getMachineName) return '';
+  try {
+    return (await bridge.getMachineName()) || '';
+  } catch {
+    return '';
+  }
+}
+
 export async function checkForUpdate(options = {}) {
   const bridge = getDesktopApi();
   if (!bridge?.checkForUpdate) throw new Error('Güncelleme kontrolü masaüstü uygulamasında kullanılabilir.');

@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('xMenuDesktop', {
   fetchPortWatch: (url) => ipcRenderer.invoke('fetch-portwatch', url),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   getVersion: () => ipcRenderer.invoke('get-version'),
+  getMachineName: () => ipcRenderer.invoke('get-machine-name'),
   setDiscordActivity: (page) => ipcRenderer.invoke('set-discord-activity', page),
   checkForUpdate: (options) => ipcRenderer.invoke('check-for-update', options),
   downloadUpdate: () => ipcRenderer.invoke('download-update'),

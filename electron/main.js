@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const { spawn } = require('node:child_process');
+const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -259,6 +260,13 @@ ipcMain.handle('launch-xmenu-cmd', () => {
 
 ipcMain.handle('fetch-portwatch', (_event, url) => fetchPortWatch(url));
 ipcMain.handle('get-version', () => app.getVersion());
+ipcMain.handle('get-machine-name', () => {
+  try {
+    return os.hostname();
+  } catch {
+    return '';
+  }
+});
 ipcMain.handle('set-discord-activity', (_event, page) => setDiscordActivity(page));
 ipcMain.handle('check-for-update', (_event, options) => checkForUpdate({ force: Boolean(options?.force) }));
 ipcMain.handle('download-update', async (event) => {

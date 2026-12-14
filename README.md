@@ -7,6 +7,6 @@ xMenu, portların güncel ilerleme durumlarını, performans verilerini ve mod e
 - **Mod Kataloğu:** Kategorilere ve uyumlu portlara göre modları arayın, detaylarını ve sürüm bağlantılarını görüntüleyin.
 
  Kurulum
-1. **Releases** bölümünden `xMenu-1.0.0-Setup.exe` dosyasını indirin.
+1. **Releases** bölümünden dosyasını indirin.
 2. Kurulum sihirbazını çalıştırıp kurulumu tamamlayın.
    > *Not: Uygulama kod imzasız olduğu için ilk açılışta Windows SmartScreen uyarısı çıkarsa **Ek bilgi → Yine de çalıştır** seçeneğini kullanabilirsiniz.*

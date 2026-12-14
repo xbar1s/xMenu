@@ -116,6 +116,15 @@ function ModVisual({ mod }) {
   return <div className="mod-visual"><img src={imageUrl} alt="" onError={() => setFailed(true)} /></div>;
 }
 
+const NEW_MOD_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+function isNewMod(mod) {
+  const listedAt = Number(mod.listedAt ?? 0);
+  if (!listedAt) return false;
+  const elapsed = Date.now() - listedAt;
+  return elapsed >= 0 && elapsed < NEW_MOD_WINDOW_MS;
+}
+
 export function ModCatalogPage() {
   const [mods, setMods] = useState([]);
   const [query, setQuery] = useState('');
@@ -153,6 +162,7 @@ export function ModCatalogPage() {
         <div className="mod-grid">
           {filtered.map((mod) => (
             <article className="mod-card panel-glow" key={mod.id} onClick={() => setSelectedMod(mod)} onKeyDown={(event) => { if (event.key === 'Enter') setSelectedMod(mod); }} tabIndex={0} role="button">
+              {isNewMod(mod) && <span className="mod-new-badge" aria-label="Yeni eklenen mod">NEW</span>}
               <ModVisual mod={mod} />
               <div className="mod-card-body">
                 <div className="mod-card-top"><span className="mod-category">{mod.category}</span></div>

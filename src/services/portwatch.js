@@ -41,6 +41,7 @@ function normalizeMod(mod) {
     works: Array.isArray(mod.works) ? mod.works : [],
     likes: Number(mod.likes ?? 0),
     status: mod.status ?? 'unknown',
+    listedAt: Number(mod.listedAt ?? mod.listed_at ?? 0) || null,
   };
 }
 

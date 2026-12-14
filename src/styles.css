@@ -623,6 +623,25 @@ body,
 .fps-row-body{padding:14px 18px 18px;border-top:1px dashed rgba(255,255,255,.08);background:rgba(10,12,18,.6)}
 .fps-scatter-wrap{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06)}
 .fps-scatter-svg{width:100%;height:84px;display:block}
+.fps-scatter-stage{position:relative}
+.fps-dot-group{cursor:pointer;outline:none}
+.fps-dot-group .fps-dot-hit{pointer-events:all}
+.fps-dot-group:focus-visible circle{stroke:#38bdf8;stroke-width:1.2}
+.fps-dot-tip{position:fixed;z-index:60;width:248px;padding:11px 12px 10px;border-radius:12px;background:linear-gradient(180deg,#181d27,#0c0f15);border:1px solid rgba(56,189,248,.38);box-shadow:0 20px 44px rgba(0,0,0,.62),0 0 0 1px rgba(8,10,14,.8);pointer-events:none;animation:fpsTipIn .13s ease-out}
+.fps-dot-tip::after{content:"";position:absolute;left:50%;bottom:-5px;width:9px;height:9px;margin-left:-5px;background:#0c0f15;border-right:1px solid rgba(56,189,248,.38);border-bottom:1px solid rgba(56,189,248,.38);transform:rotate(45deg)}
+.fps-dot-tip.is-below::after{top:-5px;bottom:auto;border-right:0;border-bottom:0;border-left:1px solid rgba(56,189,248,.38);border-top:1px solid rgba(56,189,248,.38)}
+.fps-dot-tip-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px dashed rgba(255,255,255,.1)}
+.fps-dot-tip-head strong{font-size:20px;font-weight:800;letter-spacing:-.6px;color:#f8fafc;line-height:1}
+.fps-dot-tip-head strong span{margin-left:3px;font:600 9px 'DM Mono',monospace;letter-spacing:.6px;color:#7e8a9c}
+.fps-dot-tip-head em{flex:none;padding:3px 7px;border-radius:999px;font:600 9px 'DM Mono',monospace;letter-spacing:.3px;white-space:nowrap;font-style:normal}
+.fps-dot-tip-head em.is-exact{color:#08170f;background:#12d9a8}
+.fps-dot-tip-head em.is-near{color:#cbd5e1;background:rgba(148,163,184,.16);border:1px solid rgba(148,163,184,.3)}
+.fps-dot-tip-list{display:grid;gap:5px;margin:9px 0 0}
+.fps-dot-tip-list>div{display:grid;grid-template-columns:36px minmax(0,1fr);gap:8px;align-items:baseline}
+.fps-dot-tip-list dt{color:#64748b;font:9px 'DM Mono',monospace;letter-spacing:.4px;text-transform:uppercase}
+.fps-dot-tip-list dd{margin:0;color:#dbe4ee;font-size:10.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fps-dot-tip-foot{margin-top:9px;padding-top:7px;border-top:1px dashed rgba(255,255,255,.1);color:#8b9bb0;font:9px 'DM Mono',monospace}
+@keyframes fpsTipIn{from{opacity:0}to{opacity:1}}
 .fps-dot-legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:8px;color:#828fa3;font:10px 'Manrope',sans-serif}
 .fps-dot-legend span{display:inline-flex;align-items:center;gap:6px}
 .fps-dot-legend i{width:8px;height:8px;border-radius:50%}

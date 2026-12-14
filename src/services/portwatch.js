@@ -119,19 +119,109 @@ function firstReleaseUrl(mod) {
   return latest?.externalUrl ?? latest?.url ?? mod.repoUrl ?? mod.repo;
 }
 
+export const TRUST_RULES = {
+  minTesters: 50,
+  minEvidence: 5,
+  minModeReports: 5,
+  minModeEvidence: 3,
+  minAgeHours: 24,
+  minWorksShare: 0.35,
+  maxReasonableFps: 180,
+};
+
+export function assessPortTrust(port, modeKey = null, now = Date.now()) {
+  if (!port || typeof port !== 'object') {
+    return {
+      trusted: false,
+      tier: 'unverified',
+      reasons: ['Port doğrulama bilgisi bulunamadı'],
+      testers: 0,
+      withEvidence: 0,
+      ageHours: null,
+    };
+  }
+
+  const reasons = [];
+  const testers = Number(port.testers ?? 0);
+  const withEvidence = Number(port.withEvidence ?? 0);
+  const score = Number(port.score ?? 0);
+  const createdAt = Number(port.createdAt ?? port.created_at ?? 0);
+  const ageHours = createdAt > 0 ? Math.max(0, (now - createdAt) / 3_600_000) : null;
+
+  if (port.status !== 'testing') {
+    reasons.push(`Aktif test aşamasında değil (${port.status || 'bilinmiyor'})`);
+  }
+  if (testers < TRUST_RULES.minTesters) {
+    reasons.push(`En az ${TRUST_RULES.minTesters} tester gerekli (mevcut: ${testers})`);
+  }
+  if (withEvidence < TRUST_RULES.minEvidence) {
+    reasons.push(`Kanıtlı rapor yetersiz (${withEvidence}/${TRUST_RULES.minEvidence})`);
+  }
+  if (score <= 0) {
+    reasons.push('Genel doğrulama puanı yok');
+  }
+  if (ageHours != null && ageHours < TRUST_RULES.minAgeHours) {
+    const rounded = ageHours < 1 ? '<1 sa' : `${Math.floor(ageHours)} sa`;
+    reasons.push(`Çok yeni proje (${rounded}, en az ${TRUST_RULES.minAgeHours} sa gerekli)`);
+  }
+
+  if (modeKey === 'off' || modeKey === 'on') {
+    const modeData = port.modes?.[modeKey];
+    const modeLabel = modeKey === 'on' ? 'RT Açık' : 'RT Kapalı';
+    if (!modeData) {
+      reasons.push(`${modeLabel} mod verisi yok`);
+    } else {
+      if (Number(modeData.score ?? 0) <= 0) {
+        reasons.push(`${modeLabel} modunda doğrulanmış puan yok`);
+      }
+      if (Number(modeData.reports ?? 0) < TRUST_RULES.minModeReports) {
+        reasons.push(`${modeLabel} rapor sayısı yetersiz (${Number(modeData.reports ?? 0)}/${TRUST_RULES.minModeReports})`);
+      }
+      if (Number(modeData.withEvidence ?? 0) < TRUST_RULES.minModeEvidence) {
+        reasons.push(`${modeLabel} kanıtlı rapor yetersiz (${Number(modeData.withEvidence ?? 0)}/${TRUST_RULES.minModeEvidence})`);
+      }
+      if (modeData.worksShare != null && Number(modeData.worksShare) < TRUST_RULES.minWorksShare) {
+        reasons.push(`${modeLabel} çalışma oranı çok düşük (%${Math.round(Number(modeData.worksShare) * 100)})`);
+      }
+    }
+  }
+
+  const trusted = reasons.length === 0;
+  const tier = trusted
+    ? 'verified'
+    : port.status === 'testing' && testers >= 15 && withEvidence >= 3 && (ageHours == null || ageHours >= TRUST_RULES.minAgeHours)
+      ? 'caution'
+      : 'unverified';
+
+  return {
+    trusted,
+    tier,
+    reasons,
+    testers,
+    withEvidence,
+    ageHours: ageHours != null ? Number(ageHours.toFixed(1)) : null,
+  };
+}
+
 function extractRepoSlug(value) {
   if (!value) return '';
-  return String(value)
+  const cleaned = String(value)
     .trim()
     .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
     .replace(/\.git$/i, '')
     .replace(/\/+$/, '');
+  const match = cleaned.match(/^([a-z0-9-]+)\/([a-z0-9._-]+)(?:\/.*)?$/i);
+  return match ? `${match[1]}/${match[2]}` : '';
 }
 
 function repositoryUrl(value) {
+  const slug = extractRepoSlug(value);
+  if (slug) return `https://github.com/${slug}`;
   if (!value) return '';
-  if (/^https?:\/\//i.test(value)) return value;
-  return `https://github.com/${value.replace(/^github\.com\//i, '')}`;
+  const str = String(value).trim();
+  if (/^https:\/\/github\.com\//i.test(str)) return str;
+  if (/^http:\/\/github\.com\//i.test(str)) return str.replace(/^http:\/\//i, 'https://');
+  return '';
 }
 
 function githubAvatarUrl(slug) {
@@ -233,7 +323,7 @@ export async function getSamplesBundle() {
         const [gpuIndex, cpuIndex, ram, os, reached, fps, low, flags] = row;
         const gpu = gpus[gpuIndex];
         const cpu = cpus[cpuIndex];
-        if (!gpu || !cpu || Number(reached) < 4 || Number(fps) <= 0) return;
+        if (!gpu || !cpu || Number(reached) < 4 || Number(fps) <= 0 || Number(fps) > TRUST_RULES.maxReasonableFps) return;
         samples.push({
           id: `${build.id}-${mode}-${index}`,
           buildId: build.id,
@@ -288,8 +378,9 @@ function weightedQuantile(pairs, q) {
   return sorted[sorted.length - 1][0];
 }
 
-export function estimateFps(samples, selection) {
+export function estimateFps(samples, selection, ports = []) {
   const wantRt = Boolean(selection.rayTracing);
+  const modeKey = wantRt ? 'on' : 'off';
   const wantGpu = selection.gpu || '';
   const wantGpuVendor = wantGpu ? inferGpuVendor(wantGpu) : '';
   const wantCpu = selection.cpu || '';
@@ -297,16 +388,27 @@ export function estimateFps(samples, selection) {
   const wantRam = Number(selection.ram) || 0;
   const wantOs = selection.os || 'Windows';
 
+  const portMap = new Map();
+  (Array.isArray(ports) ? ports : []).forEach((port) => {
+    if (!port) return;
+    if (port.id) portMap.set(port.id, port);
+    if (port.name) portMap.set(String(port.name).toLowerCase(), port);
+  });
+  const hasPortMetadata = portMap.size > 0;
+
   const byPort = new Map();
   samples.forEach((sample) => {
     if (Boolean(sample.rayTracing) !== wantRt) return;
-    if (!Number.isFinite(sample.fps) || sample.fps <= 0) return;
+    if (!Number.isFinite(sample.fps) || sample.fps <= 0 || sample.fps > TRUST_RULES.maxReasonableFps) return;
 
     const exactGpu = wantGpu ? sample.gpu === wantGpu : false;
     const sameGpuVendor = wantGpuVendor ? sample.gpuVendor === wantGpuVendor : true;
     if (wantGpu && !exactGpu && !sameGpuVendor) return;
 
-    let weight = exactGpu ? 6 : 1;
+    const proof = Number(sample.proof || 0);
+    const proofMultiplier = proof >= 2 ? 1.7 : proof === 1 ? 1.35 : 0.65;
+
+    let weight = (exactGpu ? 6 : 1) * proofMultiplier;
     if (wantCpu) {
       if (sample.cpu === wantCpu) weight += 2.5;
       else if (sample.cpuVendor === wantCpuVendor) weight += 0.6;
@@ -326,7 +428,11 @@ export function estimateFps(samples, selection) {
       low: sample.low,
       weight,
       exactGpu,
+      proof,
       os: sample.os,
+      gpu: sample.gpu,
+      cpu: sample.cpu,
+      ram: sample.ram,
     });
   });
 
@@ -337,7 +443,7 @@ export function estimateFps(samples, selection) {
       .slice(0, 40);
 
     const fpsPairs = pool.map((row) => [row.fps, row.weight]);
-    const lowPairs = pool.filter((row) => Number.isFinite(row.low) && row.low > 0).map((row) => [row.low, row.weight]);
+    const lowPairs = pool.filter((row) => Number.isFinite(row.low) && row.low > 0 && row.low <= row.fps).map((row) => [row.low, row.weight]);
 
     const medianFps = weightedQuantile(fpsPairs, 0.5);
     const lowFps = weightedQuantile(fpsPairs, 0.1);
@@ -345,11 +451,18 @@ export function estimateFps(samples, selection) {
     const onePct = lowPairs.length ? weightedQuantile(lowPairs, 0.5) : weightedQuantile(fpsPairs, 0.01);
 
     const exactGpuCount = exactRows.length;
-    const confidence = exactGpuCount >= 4 || (exactGpuCount >= 2 && pool.length >= 6)
+    const proofCount = pool.filter((row) => row.proof > 0).length;
+    const rawConfidence = exactGpuCount >= 4 || (exactGpuCount >= 2 && pool.length >= 6)
       ? 'high'
       : exactGpuCount >= 1 || pool.length >= 8
         ? 'medium'
         : 'low';
+    const confidence = proofCount === 0 && rawConfidence !== 'low' ? 'low' : rawConfidence;
+
+    const portObj = portMap.get(group.id) || portMap.get(String(group.name || '').toLowerCase()) || null;
+    const trust = hasPortMetadata
+      ? assessPortTrust(portObj, modeKey)
+      : { trusted: false, tier: 'unverified', reasons: ['Port doğrulama verisi yüklenemedi'], testers: 0, withEvidence: 0, ageHours: null };
 
     return {
       id: group.id,
@@ -361,10 +474,31 @@ export function estimateFps(samples, selection) {
       onePercentLow: Math.round(onePct),
       reports: pool.length,
       exactGpuCount,
+      proofCount,
       confidence,
-      points: pool.slice(0, 32).map((row) => ({ fps: row.fps, exact: row.exactGpu })),
+      trusted: trust.trusted,
+      trustTier: trust.tier,
+      trustReasons: trust.reasons,
+      portTesters: trust.testers,
+      portEvidence: trust.withEvidence,
+      points: pool.slice(0, 32).map((row) => ({
+        fps: row.fps,
+        low: row.low,
+        exact: row.exactGpu,
+        proof: row.proof,
+        gpu: row.gpu,
+        cpu: row.cpu,
+        ram: row.ram,
+        os: row.os,
+      })),
     };
-  }).sort((a, b) => b.fps - a.fps || b.exactGpuCount - a.exactGpuCount || b.reports - a.reports);
+  }).sort((a, b) => {
+    if (a.trusted !== b.trusted) return a.trusted ? -1 : 1;
+    const aConfRank = a.confidence === 'low' ? 0 : 1;
+    const bConfRank = b.confidence === 'low' ? 0 : 1;
+    if (aConfRank !== bConfRank) return bConfRank - aConfRank;
+    return b.fps - a.fps || b.exactGpuCount - a.exactGpuCount || b.reports - a.reports;
+  });
 }
 
 const SNAPSHOT_KEY = 'xmenu_port_snapshot_v1';
@@ -395,6 +529,7 @@ export function syncPortChangeEvents(ports) {
   const newEvents = [];
 
   ports.forEach((port) => {
+    if (!assessPortTrust(port).trusted) return;
     const ram = Number(port.gta?.ramGb ?? 0) || null;
     const vram = Number(port.gta?.vramGb ?? 0) || null;
     const fps = Number(port.fps ?? port.gta?.fps ?? 0) || null;
@@ -448,4 +583,4 @@ export function syncPortChangeEvents(ports) {
   return merged;
 }
 
-export const portWatchApi = { getMods, getPorts, getPortsBundle, getSamples, getSamplesBundle, estimateFps, syncPortChangeEvents };
+export const portWatchApi = { getMods, getPorts, getPortsBundle, getSamples, getSamplesBundle, estimateFps, syncPortChangeEvents, assessPortTrust, TRUST_RULES };

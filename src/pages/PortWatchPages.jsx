@@ -21,6 +21,86 @@ async function openSafeUrl(url, setMessage) {
   try { await openExternal(url); } catch (reason) { setMessage(reason.message); }
 }
 
+function SecurityTicker({ label = 'GÜVENLİK UYARISI', items = [], duration = 38 }) {
+  if (!items.length) return null;
+  const renderItems = (prefix) => items.map((text, index) => (
+    <span className="security-ticker-item" key={`${prefix}-${index}`}>
+      <i className="security-ticker-dot" aria-hidden="true" />
+      <span>{text}</span>
+    </span>
+  ));
+  return (
+    <div className="security-ticker" role="note" aria-label={label}>
+      <span className="security-ticker-badge">
+        <Icon name="alert" size={13} />
+        <span>{label}</span>
+      </span>
+      <div className="security-ticker-viewport">
+        <div className="security-ticker-track" style={{ '--ticker-duration': `${duration}s` }}>
+          <div className="security-ticker-group">{renderItems('a')}</div>
+          <div className="security-ticker-group" aria-hidden="true">{renderItems('b')}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const MOD_TICKER_ITEMS = [
+  'Modlar bağımsız geliştiriciler tarafından yayınlanır; xMenu dosyaları barındırmaz veya resmi olarak doğrulamaz.',
+  'İndirdiğiniz tüm dosya ve çalıştırılabilir (.exe / .dll) paketleri açmadan önce VirusTotal ve Windows Defender ile tarayınız.',
+  'Kaynağı belirsiz, şüpheli veya yeni paylaşılmış modlara karşı dikkatli olunuz; kurulum sorumluluğu kullanıcıya aittir.',
+  'Mümkünse açık kaynaklı ve topluluk tarafından incelenmiş GitHub depolarını tercih ediniz.',
+];
+
+const FPS_TICKER_ITEMS = [
+  'Listelenen portlar bağımsız geliştiricilere aittir; xMenu dosyaları barındırmaz ve güvenlik garantisi vermez.',
+  'Yeni açılmış, düşük tester sayısına sahip veya sahte yüksek FPS raporu girilmiş portlar zararlı yazılım içerebilir.',
+  'İndirdiğiniz tüm port dosyalarını çalıştırmadan önce VirusTotal ve Windows Defender ile tarayınız.',
+  'Güvenliğiniz için yalnızca 50+ tester ve kanıtlı rapor şartını geçen portlar öne çıkarılır; harici indirmelerde yine de dikkatli olunuz.',
+];
+
+function UnverifiedRepoModal({ target, onCancel, onConfirm }) {
+  if (!target) return null;
+  return (
+    <div className="modal-backdrop" onMouseDown={onCancel}>
+      <section className="security-modal panel-glow" role="alertdialog" aria-modal="true" aria-labelledby="security-modal-title" onMouseDown={(event) => event.stopPropagation()}>
+        <button className="modal-close" aria-label="Kapat" onClick={onCancel}><Icon name="close" size={16} /></button>
+        <div className="security-modal-head">
+          <span className="security-modal-icon"><Icon name="alert" size={22} /></span>
+          <div>
+            <small>GÜVENLİK UYARISI</small>
+            <h2 id="security-modal-title">{target.name} doğrulanmamış bir port</h2>
+          </div>
+        </div>
+        <p className="security-modal-copy">
+          Bu proje yeterli topluluk doğrulamasına ulaşmadığı için zararlı yazılım veya sahte performans raporu riski taşıyabilir.
+          Yeni açılan depolara sahte yüksek FPS raporları gönderilerek kullanıcıların indirmeye yönlendirildiği durumlara karşı dikkatli olun.
+        </p>
+        {target.reasons?.length > 0 && (
+          <ul className="security-reason-list">
+            {target.reasons.map((reason) => (
+              <li key={reason}><Icon name="alert" size={13} /> <span>{reason}</span></li>
+            ))}
+          </ul>
+        )}
+        {target.repoSlug && (
+          <div className="security-repo-pill">
+            <Icon name="github" size={14} />
+            <span>{target.repoSlug}</span>
+          </div>
+        )}
+        <p className="security-modal-tip">
+          Devam ederseniz çalıştırmadan önce kaynak kodu incelemeniz ve çalıştırılabilir dosyaları VirusTotal / Windows Defender ile taramanız önerilir.
+        </p>
+        <div className="modal-actions">
+          <button type="button" className="primary-button" onClick={onCancel}>Vazgeç (Güvenli)</button>
+          <button type="button" className="ghost-button is-danger" onClick={onConfirm}>Riski Anlıyorum, GitHub'a Git</button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function ModVisual({ mod }) {
   const [failed, setFailed] = useState(false);
   const imageUrl = mod.bannerUrl || mod.iconUrl;
@@ -60,6 +140,7 @@ export function ModCatalogPage() {
   return (
     <section className="data-page">
       <PageHeader eyebrow="Canlı mod kataloğu" title="Mod Kataloğu" description="GTA VI PC modlarını, kategorilerini ve port uyumluluklarını güvenli bağlantı üzerinden keşfet." />
+      <SecurityTicker label="GÜVENLİK UYARISI" items={MOD_TICKER_ITEMS} duration={40} />
       <div className="data-toolbar">
         <label className="search-field"><Icon name="search" size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Mod, açıklama veya repo ara" /></label>
         <span className="result-count">{mods.length} mod</span>
@@ -205,7 +286,7 @@ function crashTier(crashes) {
   return 'is-bad';
 }
 
-function PortDetailedCard({ port, rank, onOpenEstimate, onMessage }) {
+function PortDetailedCard({ port, trust, rank, onOpenEstimate, onOpenRepo, onMessage }) {
   const defaultMode = port.rt === 'on' ? 'on' : 'off';
   const [modeKey, setModeKey] = useState(defaultMode);
   const [expanded, setExpanded] = useState(false);
@@ -244,6 +325,15 @@ function PortDetailedCard({ port, rank, onOpenEstimate, onMessage }) {
             <div className="pt-title-block">
               <div className="pt-title-line">
                 <h3>{port.name}</h3>
+                {trust?.trusted ? (
+                  <span className="pt-status-chip is-verified" title="50+ tester, kanıtlı rapor ve yaş doğrulamasından geçti">
+                    <Icon name="shield" size={11} /> Doğrulanmış
+                  </span>
+                ) : (
+                  <span className="pt-status-chip is-unverified" title={(trust?.reasons || []).join(' · ')}>
+                    <Icon name="alert" size={11} /> Doğrulanmamış
+                  </span>
+                )}
                 {port.burst && <span className="pt-status-chip is-burst">Aktif yükseliş</span>}
                 {statusBadge && <span className={`pt-status-chip is-${statusBadge}`}>{statusBadge}</span>}
               </div>
@@ -343,6 +433,13 @@ function PortDetailedCard({ port, rank, onOpenEstimate, onMessage }) {
           </div>
         </div>
 
+        {!trust?.trusted && trust?.reasons?.length > 0 && (
+          <div className="pt-unverified-note">
+            <Icon name="alert" size={13} />
+            <span>{trust.reasons.slice(0, 2).join(' · ')}</span>
+          </div>
+        )}
+
         <footer className="pt-actions">
           <div className="pt-actions-left">
             <button
@@ -367,7 +464,7 @@ function PortDetailedCard({ port, rank, onOpenEstimate, onMessage }) {
 
           <button
             className="pt-btn-github"
-            onClick={() => openSafeUrl(port.repo, onMessage)}
+            onClick={() => onOpenRepo?.(port, trust)}
             disabled={!port.repo}
           >
             <Icon name="github" size={14} />
@@ -475,6 +572,7 @@ export function PortTrackerPage({ onOpenEstimate }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [pendingRepo, setPendingRepo] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -489,18 +587,23 @@ export function PortTrackerPage({ onOpenEstimate }) {
     return () => { active = false; };
   }, []);
 
+  const portsWithTrust = useMemo(
+    () => ports.map((port) => ({ ...port, trust: portWatchApi.assessPortTrust(port) })),
+    [ports],
+  );
+
   const summary = useMemo(() => {
-    const activeCount = ports.filter((item) => item.status === 'testing').length;
-    const playableCount = ports.filter((item) => item.reached === 'playable').length;
-    const totalReports = meta?.totals?.reports ?? ports.reduce((sum, item) => sum + Number(item.reports || 0), 0);
-    const totalTesters = meta?.totals?.testers ?? ports.reduce((sum, item) => sum + Number(item.testers || 0), 0);
-    return { total: ports.length, activeCount, playableCount, totalReports, totalTesters };
-  }, [ports, meta]);
+    const activeCount = portsWithTrust.filter((item) => item.status === 'testing').length;
+    const verifiedCount = portsWithTrust.filter((item) => item.trust.trusted).length;
+    const totalReports = meta?.totals?.reports ?? portsWithTrust.reduce((sum, item) => sum + Number(item.reports || 0), 0);
+    const totalTesters = meta?.totals?.testers ?? portsWithTrust.reduce((sum, item) => sum + Number(item.testers || 0), 0);
+    return { total: portsWithTrust.length, activeCount, verifiedCount, totalReports, totalTesters };
+  }, [portsWithTrust, meta]);
 
   const visiblePorts = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('tr');
-    const filtered = ports.filter((port) => {
-      if (filterMode === 'scored' && !(port.score > 0)) return false;
+    const filtered = portsWithTrust.filter((port) => {
+      if (filterMode === 'scored' && !port.trust.trusted) return false;
       if (filterMode === 'testing' && port.status !== 'testing') return false;
       if (filterMode === 'playable' && port.reached !== 'playable') return false;
       if (filterMode === 'retired' && port.status !== 'retired') return false;
@@ -510,6 +613,7 @@ export function PortTrackerPage({ onOpenEstimate }) {
     });
 
     return [...filtered].sort((a, b) => {
+      if (a.trust.trusted !== b.trust.trusted) return a.trust.trusted ? -1 : 1;
       if (sortBy === 'fps') return (b.fps || 0) - (a.fps || 0) || b.score - a.score;
       if (sortBy === 'reports') return (b.reports || 0) - (a.reports || 0) || b.score - a.score;
       if (sortBy === 'stability') {
@@ -519,11 +623,25 @@ export function PortTrackerPage({ onOpenEstimate }) {
       }
       return (b.score || 0) - (a.score || 0) || (b.reports || 0) - (a.reports || 0);
     });
-  }, [ports, query, filterMode, sortBy]);
+  }, [portsWithTrust, query, filterMode, sortBy]);
+
+  const handleOpenRepo = (port, trust) => {
+    if (!port?.repo) return;
+    if (trust?.trusted) {
+      openSafeUrl(port.repo, setMessage);
+      return;
+    }
+    setPendingRepo({
+      name: port.name,
+      repo: port.repo,
+      repoSlug: port.repoSlug,
+      reasons: trust?.reasons || ['Bu port henüz 50+ tester ve kanıt doğrulamasını geçmedi.'],
+    });
+  };
 
   const filterOptions = [
-    { key: 'scored', label: 'Sıralananlar' },
-    { key: 'testing', label: 'Aktif (Testing)' },
+    { key: 'scored', label: 'Doğrulanmış (50+)' },
+    { key: 'testing', label: 'Aktif (Tümü)' },
     { key: 'playable', label: 'Playable' },
     { key: 'retired', label: 'Arşiv (Retired)' },
     { key: 'all', label: 'Tümü' },
@@ -539,8 +657,8 @@ export function PortTrackerPage({ onOpenEstimate }) {
       {!loading && !error && (
         <div className="pt-summary-strip">
           <div><small>Takip edilen port</small><b>{summary.total}</b></div>
+          <div><small>Doğrulanmış (50+)</small><b>{summary.verifiedCount}</b></div>
           <div><small>Aktif testte</small><b>{summary.activeCount}</b></div>
-          <div><small>Playable aşaması</small><b>{summary.playableCount}</b></div>
           <div><small>Toplam test raporu</small><b>{summary.totalReports.toLocaleString('tr-TR')}</b></div>
           <div><small>Toplam tester</small><b>{summary.totalTesters.toLocaleString('tr-TR')}</b></div>
         </div>
@@ -581,8 +699,10 @@ export function PortTrackerPage({ onOpenEstimate }) {
             <PortDetailedCard
               key={port.id}
               port={port}
+              trust={port.trust}
               rank={index + 1}
               onOpenEstimate={(selected) => onOpenEstimate?.(selected)}
+              onOpenRepo={handleOpenRepo}
               onMessage={setMessage}
             />
           ))}
@@ -590,6 +710,15 @@ export function PortTrackerPage({ onOpenEstimate }) {
       </DataState>
 
       {message && <div className="inline-message"><StatusDot color="orange" /> {message}</div>}
+      <UnverifiedRepoModal
+        target={pendingRepo}
+        onCancel={() => setPendingRepo(null)}
+        onConfirm={() => {
+          const url = pendingRepo?.repo;
+          setPendingRepo(null);
+          if (url) openSafeUrl(url, setMessage);
+        }}
+      />
     </section>
   );
 }
@@ -659,43 +788,106 @@ function clampFpsPos(fps) {
 }
 
 function FpsScatterPlot({ result }) {
+  const [tip, setTip] = useState(null);
   const bandLeft = clampFpsPos(result.low);
   const bandRight = clampFpsPos(result.high);
   const midX = clampFpsPos(result.fps);
   const target30X = clampFpsPos(30);
+  const points = result.points || [];
+  const activeIndex = tip ? tip.index : null;
+  const active = activeIndex != null ? points[activeIndex] : null;
+
+  const clearTip = () => setTip(null);
+  const showTip = (index, event) => {
+    const rect = event?.currentTarget?.getBoundingClientRect?.();
+    if (!rect) return;
+    setTip({ index, x: rect.left + rect.width / 2, y: rect.top });
+  };
+
+  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
+  const placeBelow = Boolean(tip) && tip.y < 230;
+  const tipStyle = tip && active ? {
+    left: `${Math.min(Math.max(tip.x, 142), Math.max(142, viewportWidth - 142))}px`,
+    top: `${tip.y}px`,
+    transform: placeBelow ? 'translate(-50%, 16px)' : 'translate(-50%, calc(-100% - 14px))',
+  } : undefined;
 
   return (
     <div className="fps-scatter-wrap">
-      <svg className="fps-scatter-svg" viewBox="0 0 600 84" preserveAspectRatio="none" aria-hidden="true">
-        <rect
-          x={bandLeft * 6}
-          y="10"
-          width={Math.max(6, (bandRight - bandLeft) * 6)}
-          height="48"
-          rx="6"
-          fill="rgba(56, 189, 248, 0.1)"
-        />
-        <line x1={target30X * 6} y1="6" x2={target30X * 6} y2="62" stroke="rgba(148, 163, 184, 0.35)" strokeWidth="1.5" strokeDasharray="4 4" />
-        <line x1={midX * 6} y1="6" x2={midX * 6} y2="62" stroke="#38bdf8" strokeWidth="2" />
-        <line x1="10" y1="62" x2="590" y2="62" stroke="rgba(255, 255, 255, 0.1)" strokeWidth="1" />
-        {(result.points || []).map((pt, index) => {
-          const cx = clampFpsPos(pt.fps) * 6;
-          const cy = 18 + ((index * 17) % 34);
-          return (
-            <circle
-              key={`${result.id}-pt-${index}`}
-              cx={cx}
-              cy={cy}
-              r={pt.exact ? 4.2 : 3.2}
-              fill={pt.exact ? '#12d9a8' : '#64748b'}
-              opacity={pt.exact ? 0.95 : 0.65}
-            />
-          );
-        })}
-        <text x="12" y="78" fill="#64748b" fontSize="10" fontFamily="DM Mono, monospace">0 FPS</text>
-        <text x={target30X * 6 - 18} y="78" fill="#cbd5e1" fontSize="10" fontWeight="700" fontFamily="DM Mono, monospace">30 FPS</text>
-        <text x="544" y="78" fill="#64748b" fontSize="10" fontFamily="DM Mono, monospace">60+ FPS</text>
-      </svg>
+      <div className="fps-scatter-stage">
+        <svg
+          className="fps-scatter-svg"
+          viewBox="0 0 600 84"
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`${result.name} FPS dağılımı`}
+          onMouseLeave={clearTip}
+        >
+          <rect
+            x={bandLeft * 6}
+            y="10"
+            width={Math.max(6, (bandRight - bandLeft) * 6)}
+            height="48"
+            rx="6"
+            fill="rgba(56, 189, 248, 0.1)"
+          />
+          <line x1={target30X * 6} y1="6" x2={target30X * 6} y2="62" stroke="rgba(148, 163, 184, 0.35)" strokeWidth="1.5" strokeDasharray="4 4" />
+          <line x1={midX * 6} y1="6" x2={midX * 6} y2="62" stroke="#38bdf8" strokeWidth="2" />
+          <line x1="10" y1="62" x2="590" y2="62" stroke="rgba(255, 255, 255, 0.1)" strokeWidth="1" />
+          {points.map((pt, index) => {
+            const cx = clampFpsPos(pt.fps) * 6;
+            const cy = 18 + ((index * 17) % 34);
+            const isActive = activeIndex === index;
+            return (
+              <g
+                key={`${result.id}-pt-${index}`}
+                className="fps-dot-group"
+                onMouseEnter={(event) => showTip(index, event)}
+                onFocus={(event) => showTip(index, event)}
+                onBlur={clearTip}
+                onClick={(event) => {
+                  if (activeIndex === index) clearTip();
+                  else showTip(index, event);
+                }}
+                tabIndex={0}
+                role="button"
+                aria-label={`${pt.fps} FPS · ${pt.gpu || 'Bilinmeyen ekran kartı'} · ${pt.cpu || 'Bilinmeyen işlemci'}`}
+              >
+                {isActive && <circle cx={cx} cy={cy} r="8.5" fill="rgba(56, 189, 248, 0.2)" stroke="rgba(56, 189, 248, 0.6)" strokeWidth="1" />}
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={pt.exact ? 4.2 : 3.2}
+                  fill={pt.exact ? '#12d9a8' : '#64748b'}
+                  opacity={pt.exact ? 0.95 : 0.65}
+                />
+                <circle className="fps-dot-hit" cx={cx} cy={cy} r="9" fill="transparent" />
+              </g>
+            );
+          })}
+          <text x="12" y="78" fill="#64748b" fontSize="10" fontFamily="DM Mono, monospace">0 FPS</text>
+          <text x={target30X * 6 - 18} y="78" fill="#cbd5e1" fontSize="10" fontWeight="700" fontFamily="DM Mono, monospace">30 FPS</text>
+          <text x="544" y="78" fill="#64748b" fontSize="10" fontFamily="DM Mono, monospace">60+ FPS</text>
+        </svg>
+        {active && (
+          <div className={`fps-dot-tip ${placeBelow ? 'is-below' : 'is-above'}`} style={tipStyle}>
+            <div className="fps-dot-tip-head">
+              <strong>{active.fps}<span>FPS</span></strong>
+              <em className={active.exact ? 'is-exact' : 'is-near'}>{active.exact ? 'Aynı ekran kartı' : 'Benzer donanım'}</em>
+            </div>
+            <dl className="fps-dot-tip-list">
+              <div><dt>GPU</dt><dd>{active.gpu || '—'}</dd></div>
+              <div><dt>CPU</dt><dd>{active.cpu || '—'}</dd></div>
+              <div><dt>RAM</dt><dd>{active.ram ? `${active.ram} GB` : '—'}</dd></div>
+              <div><dt>Sistem</dt><dd>{active.os || '—'}</dd></div>
+            </dl>
+            <div className="fps-dot-tip-foot">
+              {active.proof > 0 ? `${active.proof} doğrulama kanıtı` : 'Kanıtsız rapor'}
+              {active.low ? ` · %1 düşük ${active.low} FPS` : ''}
+            </div>
+          </div>
+        )}
+      </div>
       <div className="fps-dot-legend">
         <span><i className="is-exact" /> Birebir aynı ekran kartı raporu</span>
         <span><i className="is-near" /> Benzer / aynı marka donanım raporu</span>
@@ -714,6 +906,8 @@ export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [showUnverified, setShowUnverified] = useState(false);
+  const [pendingRepo, setPendingRepo] = useState(null);
 
   const [selection, setSelection] = useState(() => {
     try {
@@ -780,18 +974,34 @@ export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate 
     return map;
   }, [ports]);
 
-  const results = useMemo(() => portWatchApi.estimateFps(samples, selection), [samples, selection]);
+  const results = useMemo(() => portWatchApi.estimateFps(samples, selection, ports), [samples, selection, ports]);
+  const trustedResults = useMemo(() => results.filter((r) => r.trusted), [results]);
+  const untrustedResults = useMemo(() => results.filter((r) => !r.trusted), [results]);
 
   const heroResult = useMemo(() => {
-    if (!results.length) return null;
     if (focusedPort) {
       const match = results.find(
         (r) => r.id === focusedPort.id || r.name.toLowerCase() === focusedPort.name?.toLowerCase(),
       );
       if (match) return { ...match, isFocused: true };
     }
-    return { ...results[0], isFocused: false };
-  }, [results, focusedPort]);
+    if (!trustedResults.length) return null;
+    return { ...trustedResults[0], isFocused: false };
+  }, [results, trustedResults, focusedPort]);
+
+  const handleOpenRepo = (portObj, trustInfo) => {
+    if (!portObj?.repo) return;
+    if (trustInfo?.trusted) {
+      openSafeUrl(portObj.repo, setMessage);
+      return;
+    }
+    setPendingRepo({
+      name: portObj.name,
+      repo: portObj.repo,
+      repoSlug: portObj.repoSlug,
+      reasons: trustInfo?.reasons || ['Bu port henüz 50+ tester ve kanıt doğrulamasını geçmedi.'],
+    });
+  };
 
   const change = (key, value) => {
     setSelection((current) => {
@@ -831,6 +1041,8 @@ export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate 
           </button>
         )}
       </div>
+
+      <SecurityTicker label="GÜVENLİK UYARISI" items={FPS_TICKER_ITEMS} duration={42} />
 
       <form className="fps-spec-bar" onSubmit={(e) => e.preventDefault()}>
         <label className="fps-spec-field fps-gpu-field">
@@ -889,12 +1101,25 @@ export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate 
         </div>
       </form>
 
-      <DataState loading={loading} error={error} empty={!results.length && !loading && !error}>
+      <DataState loading={loading} error={error} empty={!trustedResults.length && !untrustedResults.length && !loading && !error}>
         {heroResult && (
-          <section className="fps-hero-card">
+          <section className={`fps-hero-card ${!heroResult.trusted ? 'is-unverified-hero' : ''}`}>
             <div className="fps-hero-left">
               <div className="fps-hero-badges">
-                <span className="fps-hero-tag">{heroResult.isFocused ? 'Seçili port tahmini' : 'Sisteminde en yüksek FPS'}</span>
+                <span className="fps-hero-tag">
+                  {heroResult.isFocused
+                    ? (heroResult.trusted ? 'Seçili port tahmini' : 'Seçili port (Doğrulanmamış)')
+                    : 'Sisteminde en yüksek FPS'}
+                </span>
+                {heroResult.trusted ? (
+                  <span className="fps-verified-pill">
+                    <Icon name="shield" size={11} /> Doğrulanmış ({heroResult.portTesters} tester)
+                  </span>
+                ) : (
+                  <span className="fps-unverified-pill">
+                    <Icon name="alert" size={11} /> Doğrulanmamış · Riskli
+                  </span>
+                )}
                 <span className={`fps-playable-pill ${heroResult.fps >= 30 ? 'is-playable' : 'is-low'}`}>
                   {heroResult.fps >= 30 ? '30+ FPS Akıcı' : '30 FPS Altı'}
                 </span>
@@ -915,6 +1140,12 @@ export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate 
                   {CONF_LABELS[heroResult.confidence]} güven
                 </span>
               </div>
+              {!heroResult.trusted && heroResult.trustReasons?.length > 0 && (
+                <div className="fps-hero-warning">
+                  <Icon name="alert" size={14} />
+                  <span>{heroResult.trustReasons.join(' · ')}</span>
+                </div>
+              )}
             </div>
 
             <div className="fps-hero-right">
@@ -924,7 +1155,11 @@ export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate 
               </div>
               <div className="fps-hero-actions">
                 {heroPortObj?.repo && (
-                  <button type="button" className="fps-hero-btn" onClick={() => openSafeUrl(heroPortObj.repo, setMessage)}>
+                  <button
+                    type="button"
+                    className="fps-hero-btn"
+                    onClick={() => handleOpenRepo(heroPortObj, { trusted: heroResult.trusted, reasons: heroResult.trustReasons })}
+                  >
                     <Icon name="github" size={13} /> GitHub
                   </button>
                 )}
@@ -936,96 +1171,216 @@ export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate 
           </section>
         )}
 
-        <div className="fps-table-card">
-          <div className="fps-axis-header">
-            <span>Port & Güven</span>
-            <div className="fps-axis-scale">
-              <span>0 FPS</span>
-              <span className="is-30">30 FPS hedef</span>
-              <span>60+ FPS</span>
+        {trustedResults.length > 0 ? (
+          <div className="fps-table-card">
+            <div className="fps-axis-header">
+              <span>Port & Güven</span>
+              <div className="fps-axis-scale">
+                <span>0 FPS</span>
+                <span className="is-30">30 FPS hedef</span>
+                <span>60+ FPS</span>
+              </div>
+              <span className="fps-axis-right">Tahmin</span>
             </div>
-            <span className="fps-axis-right">Tahmin</span>
-          </div>
 
-          <div className="fps-rows">
-            {results.map((result) => {
-              const portObj = portLookup.get(result.id) || portLookup.get(result.name.toLowerCase()) || { name: result.name };
-              const isOpen = expandedId === result.id;
-              const bandStart = clampFpsPos(result.low);
-              const bandEnd = clampFpsPos(result.high);
-              const midPos = clampFpsPos(result.fps);
-              const target30Pos = clampFpsPos(30);
+            <div className="fps-rows">
+              {trustedResults.map((result) => {
+                const portObj = portLookup.get(result.id) || portLookup.get(result.name.toLowerCase()) || { name: result.name };
+                const isOpen = expandedId === result.id;
+                const bandStart = clampFpsPos(result.low);
+                const bandEnd = clampFpsPos(result.high);
+                const midPos = clampFpsPos(result.fps);
+                const target30Pos = clampFpsPos(30);
 
-              return (
-                <div className={`fps-row ${isOpen ? 'is-open' : ''} ${heroResult?.id === result.id ? 'is-hero-match' : ''}`} key={result.id}>
-                  <button
-                    type="button"
-                    className="fps-row-summary"
-                    onClick={() => setExpandedId((current) => (current === result.id ? null : result.id))}
-                    aria-expanded={isOpen}
-                  >
-                    <div className="fps-row-name">
-                      <PortAvatarImg port={portObj} className="fps-row-avatar" fallbackClassName="fps-row-avatar pt-avatar-fallback" />
-                      <div>
-                        <b>{result.name}</b>
-                        <div className="fps-row-chips">
-                          <span>%1 düşük {result.onePercentLow}</span>
-                          <span>{result.reports} rapor</span>
-                          <span className={`fps-conf-pill is-${result.confidence}`}>
-                            <i className="fps-conf-bars"><em /><em /><em /></i>
-                            {CONF_LABELS[result.confidence]}
-                          </span>
+                return (
+                  <div className={`fps-row ${isOpen ? 'is-open' : ''} ${heroResult?.id === result.id ? 'is-hero-match' : ''}`} key={result.id}>
+                    <button
+                      type="button"
+                      className="fps-row-summary"
+                      onClick={() => setExpandedId((current) => (current === result.id ? null : result.id))}
+                      aria-expanded={isOpen}
+                    >
+                      <div className="fps-row-name">
+                        <PortAvatarImg port={portObj} className="fps-row-avatar" fallbackClassName="fps-row-avatar pt-avatar-fallback" />
+                        <div>
+                          <b>{result.name}</b>
+                          <div className="fps-row-chips">
+                            <span>%1 düşük {result.onePercentLow}</span>
+                            <span>{result.reports} rapor</span>
+                            <span>{result.portTesters} tester</span>
+                            <span className={`fps-conf-pill is-${result.confidence}`}>
+                              <i className="fps-conf-bars"><em /><em /><em /></i>
+                              {CONF_LABELS[result.confidence]}
+                            </span>
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="fps-track" aria-hidden="true">
-                      <span className="fps-track-30" style={{ left: `${target30Pos}%` }} />
-                      <span className="fps-track-base" />
-                      <span
-                        className="fps-track-band"
-                        style={{ left: `${bandStart}%`, width: `${Math.max(2, bandEnd - bandStart)}%` }}
-                      />
-                      <span className={`fps-track-dot ${result.fps >= 30 ? 'is-good' : 'is-low'}`} style={{ left: `${midPos}%` }} />
-                    </div>
-
-                    <div className="fps-row-value">
-                      <strong>{result.fps}<span>FPS</span></strong>
-                      <small>{result.low}–{result.high}</small>
-                    </div>
-
-                    <Icon name="chevron" size={16} />
-                  </button>
-
-                  {isOpen && (
-                    <div className="fps-row-body">
-                      <FpsScatterPlot result={result} />
-                      <div className="fps-detail-tiles">
-                        <div><small>Tahmini Medyan</small><b>{result.fpsExact} FPS</b></div>
-                        <div><small>Tahmini Aralık</small><b>{result.low}–{result.high} FPS</b></div>
-                        <div><small>%1 Düşük</small><b>{result.onePercentLow} FPS</b></div>
-                        <div><small>Birebir / Toplam</small><b>{result.exactGpuCount} / {result.reports}</b></div>
+                      <div className="fps-track" aria-hidden="true">
+                        <span className="fps-track-30" style={{ left: `${target30Pos}%` }} />
+                        <span className="fps-track-base" />
+                        <span
+                          className="fps-track-band"
+                          style={{ left: `${bandStart}%`, width: `${Math.max(2, bandEnd - bandStart)}%` }}
+                        />
+                        <span className={`fps-track-dot ${result.fps >= 30 ? 'is-good' : 'is-low'}`} style={{ left: `${midPos}%` }} />
                       </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+
+                      <div className="fps-row-value">
+                        <strong>{result.fps}<span>FPS</span></strong>
+                        <small>{result.low}–{result.high}</small>
+                      </div>
+
+                      <Icon name="chevron" size={16} />
+                    </button>
+
+                    {isOpen && (
+                      <div className="fps-row-body">
+                        <FpsScatterPlot result={result} />
+                        <div className="fps-detail-tiles">
+                          <div><small>Tahmini Medyan</small><b>{result.fpsExact} FPS</b></div>
+                          <div><small>Tahmini Aralık</small><b>{result.low}–{result.high} FPS</b></div>
+                          <div><small>%1 Düşük</small><b>{result.onePercentLow} FPS</b></div>
+                          <div><small>Birebir / Kanıtlı</small><b>{result.exactGpuCount} / {result.proofCount}</b></div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ) : untrustedResults.length > 0 ? (
+          <div className="data-state">
+            <span className="state-mark"><Icon name="shield" size={22} /></span>
+            <h3>Doğrulanmış port sonucu bulunamadı</h3>
+            <p>Seçili donanım ve Ray Tracing modu için 50+ tester ve kanıt şartını sağlayan bir port henüz yok.</p>
+          </div>
+        ) : null}
+
+        {untrustedResults.length > 0 && (
+          <div className="fps-security-bar">
+            <div className="fps-security-copy">
+              <Icon name="shield" size={16} />
+              <span>
+                <b>Güvenlik filtresi aktif:</b> Yeni açılmış, 50 testerın altında kalan veya kanıtsız <b>{untrustedResults.length}</b> port sahte FPS/zararlı repo riskine karşı ana öneriden gizlendi.
+              </span>
+            </div>
+            <button type="button" className="fps-security-toggle" onClick={() => setShowUnverified((v) => !v)}>
+              {showUnverified ? 'Riskli portları gizle' : `Yine de incele (${untrustedResults.length})`}
+            </button>
+          </div>
+        )}
+
+        {showUnverified && untrustedResults.length > 0 && (
+          <div className="fps-table-card is-unverified-table">
+            <div className="fps-unverified-banner">
+              <Icon name="alert" size={15} />
+              <span><b>Doğrulanmamış / Düşük Tester Portları:</b> Bu portlar en az 50 tester, 24 saat yaş ve kanıtlı rapor şartını karşılamaz. Önerilmez.</span>
+            </div>
+            <div className="fps-rows">
+              {untrustedResults.map((result) => {
+                const portObj = portLookup.get(result.id) || portLookup.get(result.name.toLowerCase()) || { name: result.name };
+                const isOpen = expandedId === result.id;
+                const bandStart = clampFpsPos(result.low);
+                const bandEnd = clampFpsPos(result.high);
+                const midPos = clampFpsPos(result.fps);
+                const target30Pos = clampFpsPos(30);
+
+                return (
+                  <div className={`fps-row is-unverified-row ${isOpen ? 'is-open' : ''}`} key={result.id}>
+                    <button
+                      type="button"
+                      className="fps-row-summary"
+                      onClick={() => setExpandedId((current) => (current === result.id ? null : result.id))}
+                      aria-expanded={isOpen}
+                    >
+                      <div className="fps-row-name">
+                        <PortAvatarImg port={portObj} className="fps-row-avatar" fallbackClassName="fps-row-avatar pt-avatar-fallback" />
+                        <div>
+                          <b>{result.name}</b>
+                          <div className="fps-row-chips">
+                            <span className="fps-unverified-tag">Doğrulanmamış</span>
+                            <span>{result.portTesters} tester</span>
+                            <span>{result.reports} rapor</span>
+                            <span className={`fps-conf-pill is-${result.confidence}`}>
+                              <i className="fps-conf-bars"><em /><em /><em /></i>
+                              {CONF_LABELS[result.confidence]}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="fps-track" aria-hidden="true">
+                        <span className="fps-track-30" style={{ left: `${target30Pos}%` }} />
+                        <span className="fps-track-base" />
+                        <span
+                          className="fps-track-band"
+                          style={{ left: `${bandStart}%`, width: `${Math.max(2, bandEnd - bandStart)}%` }}
+                        />
+                        <span className="fps-track-dot is-low" style={{ left: `${midPos}%` }} />
+                      </div>
+
+                      <div className="fps-row-value">
+                        <strong>{result.fps}<span>FPS</span></strong>
+                        <small>{result.low}–{result.high}</small>
+                      </div>
+
+                      <Icon name="chevron" size={16} />
+                    </button>
+
+                    {isOpen && (
+                      <div className="fps-row-body">
+                        <div className="fps-unverified-reasons">
+                          <Icon name="alert" size={14} />
+                          <span>{result.trustReasons.join(' · ')}</span>
+                          {portObj?.repo && (
+                            <button
+                              type="button"
+                              className="fps-hero-btn"
+                              onClick={() => handleOpenRepo(portObj, { trusted: false, reasons: result.trustReasons })}
+                            >
+                              <Icon name="github" size={13} /> GitHub
+                            </button>
+                          )}
+                        </div>
+                        <FpsScatterPlot result={result} />
+                        <div className="fps-detail-tiles">
+                          <div><small>Tahmini Medyan</small><b>{result.fpsExact} FPS</b></div>
+                          <div><small>Tahmini Aralık</small><b>{result.low}–{result.high} FPS</b></div>
+                          <div><small>%1 Düşük</small><b>{result.onePercentLow} FPS</b></div>
+                          <div><small>Birebir / Kanıtlı</small><b>{result.exactGpuCount} / {result.proofCount}</b></div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         <details className="fps-how-card">
-          <summary>Tahmin nasıl hesaplanır?</summary>
+          <summary>Tahmin nasıl hesaplanır ve güvenlik nasıl sağlanır?</summary>
           <ol>
-            <li><b>Yalnızca gerçek test raporları:</b> Son {meta.days} günde gerçek kullanıcıların gönderdiği donanım ve FPS kayıtları kullanılır (1440p → 4K upscaled, Frame Generation kapalı).</li>
+            <li><b>50+ Tester ve Kanıt Şartı:</b> Ana öneride yalnızca aktif testte olan, en az 50 farklı testera, yeterli kanıtlı rapora ve en az 24 saat geçmişe sahip portlar gösterilir.</li>
+            <li><b>Kanıt Ağırlıklandırma:</b> Ekran görüntüsü/video/log kanıtı içeren raporlar, kanıtsız raporlardan daha yüksek ağırlık alır; yalnızca kanıtsız raporlara sahip portların güven seviyesi "Düşük" ile sınırlandırılır.</li>
             <li><b>Benzer donanım ağırlığı:</b> Seçtiğin ekran kartına birebir uyan testler en yüksek ağırlığı alır; ardından aynı marka GPU, işlemci, RAM ve işletim sistemi benzerliği hesaba katılır.</li>
-            <li><b>Ray Tracing ayrımı:</b> RT Açık ve RT Kapalı verileri asla karıştırılmaz.</li>
-            <li><b>Aralık ve %1 düşük:</b> Gösterilen çubuk beklenen %10–%90 performans aralığını, orta nokta ise ağırlıklı medyan FPS değerini gösterir.</li>
+            <li><b>Ray Tracing ve Aralık:</b> RT Açık ve RT Kapalı verileri ayrı değerlendirilir; çubuk %10–%90 aralığını, orta nokta ağırlıklı medyan FPS değerini gösterir.</li>
           </ol>
         </details>
       </DataState>
 
       {message && <div className="inline-message"><StatusDot color="orange" /> {message}</div>}
+      <UnverifiedRepoModal
+        target={pendingRepo}
+        onCancel={() => setPendingRepo(null)}
+        onConfirm={() => {
+          const url = pendingRepo?.repo;
+          setPendingRepo(null);
+          if (url) openSafeUrl(url, setMessage);
+        }}
+      />
     </section>
   );
 }

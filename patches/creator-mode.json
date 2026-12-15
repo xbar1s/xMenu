@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "updated": "2026-12-16",
+  "patches": [
+    {
+      "id": "doku-akisi-shader-cache",
+      "title": "Doku Akışı ve Shader Önbellek Yaması (CPU & VRAM Fix)",
+      "summary": "Yüksek hızda yolların bulanıklaşmasını ve anlık takılmaları önler.",
+      "category": "Performans",
+      "details": "Doku akışı ertelenmesini kapatır (LARP_DEFER_LISTS=0) ve NVIDIA sürücüsünün shader önbelleğini sınırsız yapar (ShaderCacheSize=0xFFFFFFFF). Böylece yüksek hızda yolların geç yüklenip bulanıklaşması ve shader derlemesinden kaynaklanan anlık takılmalar azalır. Shader önbelleği adımı yönetici izni ister; izin yoksa sessizce atlanır. Yama kaldırıldığında değişiklikler geri alınır.",
+      "author": "xMenu",
+      "closeGame": true,
+      "processPatterns": [
+        "larp",
+        "clancy",
+        "vodka",
+        "minixs",
+        "mothercore",
+        "gta6",
+        "gta vi",
+        "fivem"
+      ],
+      "steps": [
+        {
+          "type": "env",
+          "name": "LARP_DEFER_LISTS",
+          "value": "0",
+          "label": "Doku akışı ertelemesi kapatıldı"
+        },
+        {
+          "type": "registry",
+          "path": "HKLM\\SYSTEM\\CurrentControlSet\\Services\\nvlddmkm\\FTS",
+          "name": "ShaderCacheSize",
+          "value": 4294967295,
+          "optional": true,
+          "label": "NVIDIA shader önbelleği sınırsız yapıldı"
+        }
+      ]
+    }
+  ]
+}

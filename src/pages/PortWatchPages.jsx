@@ -59,6 +59,13 @@ const FPS_TICKER_ITEMS = [
   'Güvenliğiniz için yalnızca 50+ tester ve kanıtlı rapor şartını geçen portlar öne çıkarılır; harici indirmelerde yine de dikkatli olunuz.',
 ];
 
+const CREATOR_TICKER_ITEMS = [
+  'Yama uygulanırken açık oyun ve launcher pencereleri (VODKA launcher dahil) otomatik kapatılır.',
+  'Yönetici izni gerektiren adımlar izin yoksa sessizce atlanır ve sonuç bildiriminde ayrıca belirtilir.',
+  'İndirilen yardımcı dosyalar geçici klasörde tutulur, iş bitince otomatik silinir.',
+  '··· menüsündeki Kaldır ile yapılan değişiklikler geri alınır.',
+];
+
 function UnverifiedRepoModal({ target, onCancel, onConfirm }) {
   if (!target) return null;
   return (
@@ -1539,10 +1546,7 @@ export function CreatorModePage() {
         </div>
       )}
 
-      <div className="creator-hint">
-        <Icon name="shield" size={15} />
-        <p>Yama uygulanırken açık oyun ve launcher pencereleri (VODKA launcher dahil) otomatik kapatılır. Yönetici izni gerektiren adımlar izin yoksa sessizce atlanır; yamayı kaldırınca yapılan değişiklikler geri alınır.</p>
-      </div>
+      <SecurityTicker label="BİLGİLENDİRME" items={CREATOR_TICKER_ITEMS} duration={34} />
 
       <div className="creator-meta">
         <span><StatusDot color={error ? 'orange' : 'green'} /> {installedCount} / {patches.length} yama yüklü</span>

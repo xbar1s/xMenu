@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { PortAvatarImg } from '../components/PortAvatar';
 import { StatusDot } from '../components/StatusDot';
-import { launchInstaller, openExternal } from '../services/api';
+import { applyCreatorPatch, getCreatorPatches, launchInstaller, openExternal, revertCreatorPatch } from '../services/api';
 import { portWatchApi } from '../services/portwatch';
 
 function DataState({ loading, error, empty, children }) {
@@ -1401,5 +1401,180 @@ export function InstalledModsPage() {
   const [message, setMessage] = useState('');
   const install = async () => { try { await launchInstaller(); setMessage('xMenu.cmd ayrı pencerede başlatıldı.'); } catch (reason) { setMessage(reason.message); } };
   return <section className="data-page"><PageHeader eyebrow="Yerel mod yönetimi" title="Yüklü Modlar" description="Bilgisayarındaki kurulumları yönet. Yerel kurulum listesi bağlanana kadar xMenu.cmd aracını kullanabilirsin." action="Kurulum aracını aç" onAction={install} /><div className="empty-local panel-glow"><span className="state-mark"><Icon name="toolbox" size={24} /></span><h3>Yerel mod listesi hazır değil</h3><p>Kurulum verisi henüz dosya sistemi taramasına bağlanmadı. Mevcut kurulum akışını değiştirmeden aracı ayrı Windows penceresinde açabilirsin.</p>{message && <span className="inline-message"><StatusDot /> {message}</span>}</div></section>;
+}
+
+function CreatorPatchRow({ patch, busy, openMenu, showDetails, onMenu, onApply, onRevert, onDetails }) {
+  return (
+    <article className={`creator-row panel-glow${patch.installed ? ' is-installed' : ''}${busy ? ' is-busy' : ''}`}>
+      <div className="creator-row-main">
+        <span className="creator-row-title">
+          <i className="creator-dot" aria-hidden="true" />
+          <b>{patch.title}</b>
+        </span>
+        <p>{patch.summary || 'Bu yama için açıklama eklenmedi.'}</p>
+        <div className="creator-row-tags">
+          <span>{patch.category}</span>
+          <span>{patch.stepCount} adım</span>
+          {patch.closeGame && <span className="is-warn">oyunu kapatır</span>}
+        </div>
+        {showDetails && (
+          <div className="creator-row-detail">
+            {patch.details || 'Ek ayrıntı yok. Yama uygulanırken adımlar tek tek çalıştırılır ve sonuç yukarıdaki bildirimde gösterilir.'}
+            {patch.author && <small>Hazırlayan: {patch.author}</small>}
+          </div>
+        )}
+      </div>
+      <span className={`creator-state${patch.installed ? ' is-on' : ''}`}>{patch.installed ? 'Yüklü' : 'Yüklü değil'}</span>
+      <button type="button" className="creator-install" disabled={busy} onClick={onApply}>
+        <Icon name={busy ? 'refresh' : patch.installed ? 'refresh' : 'download'} size={14} />
+        {busy ? 'Uygulanıyor' : patch.installed ? 'Yeniden uygula' : 'Yükle'}
+      </button>
+      <button type="button" className="creator-more" aria-label="Diğer işlemler" onClick={onMenu}>···</button>
+      {openMenu && (
+        <div className="creator-menu" role="menu">
+          <button type="button" role="menuitem" onClick={onDetails}>{showDetails ? 'Ayrıntıyı gizle' : 'Ayrıntılar'}</button>
+          {patch.installed && <button type="button" role="menuitem" className="is-danger" onClick={onRevert}>Kaldır</button>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function CreatorModePage() {
+  const [patches, setPatches] = useState([]);
+  const [meta, setMeta] = useState({ source: '', updated: null, warning: '' });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState('');
+  const [menuId, setMenuId] = useState('');
+  const [detailsId, setDetailsId] = useState('');
+  const [notice, setNotice] = useState(null);
+
+  const load = async (force = false) => {
+    try {
+      const data = await getCreatorPatches({ force });
+      setPatches(data.patches || []);
+      setMeta({ source: data.source || '', updated: data.updated || null, warning: data.warning || '' });
+      setError('');
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(true); }, []);
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(null), 12000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const applyPatch = async (patch) => {
+    setBusyId(patch.id);
+    setMenuId('');
+    setNotice(null);
+    try {
+      const result = await applyCreatorPatch(patch.id);
+      const bits = [];
+      if (result.killed?.length) bits.push(`${result.killed.length} uygulama kapatıldı (${result.killed.join(', ')})`);
+      if (result.applied?.length) bits.push(`uygulandı: ${result.applied.join(', ')}`);
+      if (result.skipped?.length) bits.push(`yönetici izni gerektiği için atlandı: ${result.skipped.join(', ')}`);
+      if (result.failed?.length) bits.push(`başarısız: ${result.failed.join(', ')}`);
+      setNotice({
+        tone: result.failed?.length ? 'warn' : 'ok',
+        title: result.failed?.length ? 'Yama kısmen uygulandı' : 'Yama uygulandı',
+        text: bits.join(' · ') || 'Çalıştırılacak adım bulunamadı.',
+      });
+      await load(false);
+    } catch (reason) {
+      setNotice({ tone: 'error', title: 'Yama uygulanamadı', text: reason.message });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const revertPatch = async (patch) => {
+    setBusyId(patch.id);
+    setMenuId('');
+    try {
+      const result = await revertCreatorPatch(patch.id);
+      const parts = [];
+      if (result.removed?.length) parts.push(`geri alındı: ${result.removed.join(', ')}`);
+      if (result.skipped?.length) parts.push(`zaten yoktu: ${result.skipped.join(', ')}`);
+      if (result.failed?.length) parts.push(`başarısız: ${result.failed.join(', ')}`);
+      setNotice({
+        tone: result.failed?.length ? 'warn' : 'ok',
+        title: result.failed?.length ? 'Kaldırma kısmen tamamlandı' : 'Yama kaldırıldı',
+        text: parts.join(' · ') || 'Değişiklik yok.',
+      });
+      await load(false);
+    } catch (reason) {
+      setNotice({ tone: 'error', title: 'Yama kaldırılamadı', text: reason.message });
+    } finally {
+      setBusyId('');
+    }
+  };
+
+  const installedCount = patches.filter((patch) => patch.installed).length;
+
+  return (
+    <section className="data-page creator-page">
+      <PageHeader
+        eyebrow="Yerel performans yamaları"
+        title="Yaratıcı Modu"
+        description="Portların doku akışı, shader önbelleği ve takılma sorunları için hazırlanmış yamalar. Liste GitHub'dan çekilir, yama tek tıkla uygulanır."
+        action="Listeyi yenile"
+        onAction={() => load(true)}
+      />
+
+      {notice && (
+        <div className={`creator-banner is-${notice.tone}`} role="status">
+          <span className="creator-banner-icon"><Icon name={notice.tone === 'ok' ? 'check' : 'alert'} size={16} /></span>
+          <div className="creator-banner-text">
+            <b>{notice.title}</b>
+            <p>{notice.text}</p>
+          </div>
+          <button type="button" className="creator-banner-close" aria-label="Kapat" onClick={() => setNotice(null)}><Icon name="close" size={14} /></button>
+        </div>
+      )}
+
+      <div className="creator-hint">
+        <Icon name="shield" size={15} />
+        <p>Yama uygulanırken açık oyun ve launcher pencereleri (VODKA launcher dahil) otomatik kapatılır. Yönetici izni gerektiren adımlar izin yoksa sessizce atlanır; yamayı kaldırınca yapılan değişiklikler geri alınır.</p>
+      </div>
+
+      <div className="creator-meta">
+        <span><StatusDot color={error ? 'orange' : 'green'} /> {installedCount} / {patches.length} yama yüklü</span>
+        <span>{meta.source === 'github' ? "GitHub'dan alındı" : meta.source === 'cache' ? 'Önbellekteki liste' : 'Liste'}{meta.updated ? ` · ${meta.updated}` : ''}</span>
+      </div>
+      {meta.warning && <div className="inline-message"><StatusDot color="orange" /> {meta.warning}</div>}
+
+      <DataState loading={loading} error={error} empty={false}>
+        <div className="creator-list">
+          {patches.map((patch) => (
+            <CreatorPatchRow
+              key={patch.id}
+              patch={patch}
+              busy={busyId === patch.id}
+              openMenu={menuId === patch.id}
+              showDetails={detailsId === patch.id}
+              onMenu={() => setMenuId((current) => (current === patch.id ? '' : patch.id))}
+              onDetails={() => setDetailsId((current) => (current === patch.id ? '' : patch.id))}
+              onApply={() => applyPatch(patch)}
+              onRevert={() => revertPatch(patch)}
+            />
+          ))}
+        </div>
+      </DataState>
+      {!loading && !error && !patches.length && (
+        <div className="creator-empty panel-glow">
+          <span className="state-mark"><Icon name="bolt" size={22} /></span>
+          <h3>Yama listesi boş</h3>
+          <p>GitHub'daki manifest henüz yayınlanmadı veya internet bağlantısı yok. "Listeyi yenile" ile tekrar deneyebilirsin.</p>
+        </div>
+      )}
+    </section>
+  );
 }
 

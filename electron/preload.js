@@ -10,6 +10,9 @@ contextBridge.exposeInMainWorld('xMenuDesktop', {
   checkForUpdate: (options) => ipcRenderer.invoke('check-for-update', options),
   downloadUpdate: () => ipcRenderer.invoke('download-update'),
   openReleasePage: (url) => ipcRenderer.invoke('open-release-page', url),
+  getCreatorPatches: (options) => ipcRenderer.invoke('creator-mode:list', options),
+  applyCreatorPatch: (id) => ipcRenderer.invoke('creator-mode:apply', id),
+  revertCreatorPatch: (id) => ipcRenderer.invoke('creator-mode:revert', id),
   windowControl: (action) => ipcRenderer.invoke('window-control', action),
   isMaximized: () => ipcRenderer.invoke('window-is-maximized'),
   onUpdateProgress: (callback) => {

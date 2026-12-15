@@ -6,6 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const DiscordRPC = require('discord-rpc');
 const { checkForUpdate, downloadAndInstallUpdate } = require('./updater');
+const { getCreatorPatches, applyCreatorPatch, revertCreatorPatch } = require('./creatorMode');
 
 const PORTWATCH_ORIGIN = 'https://portwatch-vi.xyz';
 const GITHUB_RELEASE_ORIGIN = 'https://github.com';
@@ -296,6 +297,9 @@ ipcMain.handle('window-control', (event, action) => {
   return true;
 });
 ipcMain.handle('window-is-maximized', (event) => BrowserWindow.fromWebContents(event.sender)?.isMaximized() || false);
+ipcMain.handle('creator-mode:list', (_event, options) => getCreatorPatches({ force: Boolean(options?.force) }));
+ipcMain.handle('creator-mode:apply', (_event, id) => applyCreatorPatch(String(id || '')));
+ipcMain.handle('creator-mode:revert', (_event, id) => revertCreatorPatch(String(id || '')));
 
 app.whenReady().then(() => {
   setupJumpList();

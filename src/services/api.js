@@ -47,3 +47,21 @@ export function onUpdateProgress(callback) {
   return bridge.onUpdateProgress(callback);
 }
 
+export async function getCreatorPatches(options = {}) {
+  const bridge = getDesktopApi();
+  if (!bridge?.getCreatorPatches) throw new Error('Yaratıcı modu yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.getCreatorPatches(options);
+}
+
+export async function applyCreatorPatch(id) {
+  const bridge = getDesktopApi();
+  if (!bridge?.applyCreatorPatch) throw new Error('Yama uygulama yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.applyCreatorPatch(id);
+}
+
+export async function revertCreatorPatch(id) {
+  const bridge = getDesktopApi();
+  if (!bridge?.revertCreatorPatch) throw new Error('Yama kaldırma yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.revertCreatorPatch(id);
+}
+

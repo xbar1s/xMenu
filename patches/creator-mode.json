@@ -8,7 +8,7 @@
       "summary": "Yüksek hızda yolların bulanıklaşmasını ve anlık takılmaları önler.",
       "category": "Performans",
       "details": "Doku akışı ertelenmesini kapatır (LARP_DEFER_LISTS=0) ve NVIDIA sürücüsünün shader önbelleğini sınırsız yapar (ShaderCacheSize=0xFFFFFFFF). Böylece yüksek hızda yolların geç yüklenip bulanıklaşması ve shader derlemesinden kaynaklanan anlık takılmalar azalır. Shader önbelleği adımı yönetici izni ister; izin yoksa sessizce atlanır. Yama kaldırıldığında değişiklikler geri alınır.",
-      "author": "xMenu",
+      "author": "Barış",
       "closeGame": true,
       "processPatterns": [
         "larp",

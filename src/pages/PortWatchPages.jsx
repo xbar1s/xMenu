@@ -799,13 +799,22 @@ function clampFpsPos(fps) {
 
 function FpsScatterPlot({ result }) {
   const [tip, setTip] = useState(null);
-  const bandLeft = clampFpsPos(result.low);
-  const bandRight = clampFpsPos(result.high);
-  const midX = clampFpsPos(result.fps);
-  const target30X = clampFpsPos(30);
   const points = result.points || [];
+  const columns = useMemo(() => {
+    const grouped = new Map();
+    points.forEach((pt, index) => {
+      const value = Math.max(0, Math.min(FPS_AXIS_MAX, Number(pt.fps) || 0));
+      const key = Math.round(value);
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push({ pt, index, value });
+    });
+    return [...grouped.entries()].sort((a, b) => a[0] - b[0]).map(([key, items]) => ({ key, items }));
+  }, [points]);
   const activeIndex = tip ? tip.index : null;
   const active = activeIndex != null ? points[activeIndex] : null;
+  const bandLeft = clampFpsPos(result.low);
+  const bandRight = clampFpsPos(result.high);
+  const bandWidth = Math.max(1.6, bandRight - bandLeft);
 
   const clearTip = () => setTip(null);
   const showTip = (index, event) => {
@@ -824,61 +833,53 @@ function FpsScatterPlot({ result }) {
 
   return (
     <div className="fps-scatter-wrap">
-      <div className="fps-scatter-stage">
-        <svg
-          className="fps-scatter-svg"
-          viewBox="0 0 600 84"
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={`${result.name} FPS dağılımı`}
-          onMouseLeave={clearTip}
-        >
-          <rect
-            x={bandLeft * 6}
-            y="10"
-            width={Math.max(6, (bandRight - bandLeft) * 6)}
-            height="48"
-            rx="6"
-            fill="rgba(56, 189, 248, 0.1)"
-          />
-          <line x1={target30X * 6} y1="6" x2={target30X * 6} y2="62" stroke="rgba(148, 163, 184, 0.35)" strokeWidth="1.5" strokeDasharray="4 4" />
-          <line x1={midX * 6} y1="6" x2={midX * 6} y2="62" stroke="#38bdf8" strokeWidth="2" />
-          <line x1="10" y1="62" x2="590" y2="62" stroke="rgba(255, 255, 255, 0.1)" strokeWidth="1" />
-          {points.map((pt, index) => {
-            const cx = clampFpsPos(pt.fps) * 6;
-            const cy = 18 + ((index * 17) % 34);
-            const isActive = activeIndex === index;
+      <div className="fps-scatter-head">
+        <span className="fps-scatter-title">Rapor dağılımı</span>
+        <span className="fps-scatter-key"><b>{result.reports}</b> rapor · <b>{result.exactGpuCount}</b> birebir · FPS</span>
+      </div>
+      <div className="fps-scatter-stage" onMouseLeave={clearTip}>
+        <div className="fps-scatter-plot">
+          {[15, 30, 45].map((tick) => (
+            <span className="fps-scatter-gridline" key={`grid-${tick}`} style={{ left: `${(tick / FPS_AXIS_MAX) * 100}%` }} />
+          ))}
+          <span className="fps-scatter-band" style={{ left: `${bandLeft}%`, width: `${bandWidth}%` }} />
+          <span className="fps-scatter-target" style={{ left: `${(30 / FPS_AXIS_MAX) * 100}%` }} />
+          <span className="fps-scatter-median" style={{ left: `${clampFpsPos(result.fps)}%` }} />
+          {columns.map((column) => column.items.map((item, order) => {
+            const count = column.items.length;
+            const gapPx = count > 1 ? Math.min(10, 52 / (count - 1)) : 0;
+            const offset = (order - (count - 1) / 2) * gapPx;
+            const isActive = activeIndex === item.index;
             return (
-              <g
-                key={`${result.id}-pt-${index}`}
-                className="fps-dot-group"
-                onMouseEnter={(event) => showTip(index, event)}
-                onFocus={(event) => showTip(index, event)}
+              <span
+                key={`${result.id}-pt-${item.index}`}
+                className={`fps-scatter-dot ${item.pt.exact ? 'is-exact' : 'is-near'}${isActive ? ' is-active' : ''}`}
+                style={{ left: `${clampFpsPos(item.value)}%`, top: `calc(50% + ${offset}px)` }}
+                onMouseEnter={(event) => showTip(item.index, event)}
+                onFocus={(event) => showTip(item.index, event)}
                 onBlur={clearTip}
                 onClick={(event) => {
-                  if (activeIndex === index) clearTip();
-                  else showTip(index, event);
+                  if (activeIndex === item.index) clearTip();
+                  else showTip(item.index, event);
                 }}
                 tabIndex={0}
                 role="button"
-                aria-label={`${pt.fps} FPS · ${pt.gpu || 'Bilinmeyen ekran kartı'} · ${pt.cpu || 'Bilinmeyen işlemci'}`}
-              >
-                {isActive && <circle cx={cx} cy={cy} r="8.5" fill="rgba(56, 189, 248, 0.2)" stroke="rgba(56, 189, 248, 0.6)" strokeWidth="1" />}
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={pt.exact ? 4.2 : 3.2}
-                  fill={pt.exact ? '#12d9a8' : '#64748b'}
-                  opacity={pt.exact ? 0.95 : 0.65}
-                />
-                <circle className="fps-dot-hit" cx={cx} cy={cy} r="9" fill="transparent" />
-              </g>
+                aria-label={`${item.pt.fps} FPS · ${item.pt.gpu || 'Bilinmeyen ekran kartı'} · ${item.pt.cpu || 'Bilinmeyen işlemci'}`}
+              />
             );
-          })}
-          <text x="12" y="78" fill="#64748b" fontSize="10" fontFamily="DM Mono, monospace">0 FPS</text>
-          <text x={target30X * 6 - 18} y="78" fill="#cbd5e1" fontSize="10" fontWeight="700" fontFamily="DM Mono, monospace">30 FPS</text>
-          <text x="544" y="78" fill="#64748b" fontSize="10" fontFamily="DM Mono, monospace">60+ FPS</text>
-        </svg>
+          }))}
+        </div>
+        <div className="fps-axis">
+          {[0, 15, 30, 45, 60].map((tick) => (
+            <span
+              key={`axis-${tick}`}
+              className={`fps-axis-tick${tick === 30 ? ' is-target' : ''}`}
+              style={{ left: `${(tick / FPS_AXIS_MAX) * 100}%` }}
+            >
+              {tick === 60 ? '60+' : tick}
+            </span>
+          ))}
+        </div>
         {active && (
           <div className={`fps-dot-tip ${placeBelow ? 'is-below' : 'is-above'}`} style={tipStyle}>
             <div className="fps-dot-tip-head">
@@ -902,6 +903,7 @@ function FpsScatterPlot({ result }) {
         <span><i className="is-exact" /> Birebir aynı ekran kartı raporu</span>
         <span><i className="is-near" /> Benzer / aynı marka donanım raporu</span>
         <span><i className="is-mid" /> Tahmini medyan ({result.fps} FPS)</span>
+        <span><i className="is-target" /> 30 FPS hedefi</span>
       </div>
     </div>
   );

@@ -1476,7 +1476,7 @@ export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate 
             <li><b>50+ Tester ve Kanıt Şartı:</b> Ana öneride yalnızca aktif testte olan, en az 50 farklı testera, yeterli kanıtlı rapora ve en az 24 saat geçmişe sahip portlar gösterilir.</li>
             <li><b>Kanıt Ağırlıklandırma:</b> Ekran görüntüsü/video/log kanıtı içeren raporlar, kanıtsız raporlardan daha yüksek ağırlık alır; yalnızca kanıtsız raporlara sahip portların güven seviyesi "Düşük" ile sınırlandırılır.</li>
             <li><b>Benzer donanım ağırlığı:</b> Seçtiğin ekran kartına birebir uyan testler en yüksek ağırlığı alır; ardından aynı marka GPU, işlemci, RAM ve işletim sistemi benzerliği hesaba katılır.</li>
-            <li><b>Ray Tracing ve Aralık:</b> RT Açık ve RT Kapalı verileri ayrı değerlendirilir; çubuk %10–%90 aralığını, orta nokta ağırlıklı medyan FPS değerini gösterir.</li>
+            <li><b>Ray Tracing ve Aralık:</b> RT Açık ve RT Kapalı verileri ayrı değerlendirilir; kaynak yalnızca tek bir RT modu yayınladıysa (ör. RT Kapalı verisi yoksa) mevcut raporlar her iki seçimde de kullanılır. Çubuk %10–%90 aralığını, orta nokta ağırlıklı medyan FPS değerini gösterir.</li>
           </ol>
         </details>
       </DataState>

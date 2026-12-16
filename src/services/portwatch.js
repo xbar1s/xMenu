@@ -319,6 +319,9 @@ export async function getSamplesBundle() {
   const samples = [];
 
   builds.forEach((build) => {
+    // PortWatch Lab artık (16.12.2026+) yalnızca RT Açık modda veri yayınlıyor; `modes.off` kaldırıldı.
+    // RT Kapalı raporu olmayan build'lerin raporları her iki RT seçiminde de kullanılır (`rayTracing: null`).
+    const hasOffRows = (build.modes?.off?.length ?? 0) > 0;
     ['off', 'on'].forEach((mode) => {
       (build.modes?.[mode] ?? []).forEach((row, index) => {
         const [gpuIndex, cpuIndex, ram, os, reached, fps, low, flags] = row;
@@ -335,7 +338,7 @@ export async function getSamplesBundle() {
           cpuVendor: inferCpuVendor(cpu),
           ram: Number(ram),
           os: os === 1 ? 'Windows' : os === 2 ? 'Linux' : '',
-          rayTracing: mode === 'on',
+          rayTracing: hasOffRows ? mode === 'on' : null,
           fps: Number(fps),
           low: Number(low) > 0 ? Number(low) : null,
           reached: Number(reached),
@@ -399,7 +402,7 @@ export function estimateFps(samples, selection, ports = []) {
 
   const byPort = new Map();
   samples.forEach((sample) => {
-    if (Boolean(sample.rayTracing) !== wantRt) return;
+    if (sample.rayTracing != null && Boolean(sample.rayTracing) !== wantRt) return;
     if (!Number.isFinite(sample.fps) || sample.fps <= 0 || sample.fps > TRUST_RULES.maxReasonableFps) return;
 
     const exactGpu = wantGpu ? sample.gpu === wantGpu : false;
@@ -461,8 +464,10 @@ export function estimateFps(samples, selection, ports = []) {
     const confidence = proofCount === 0 && rawConfidence !== 'low' ? 'low' : rawConfidence;
 
     const portObj = portMap.get(group.id) || portMap.get(String(group.name || '').toLowerCase()) || null;
+    // RT Kapalı mod verisi artık yayınlanmıyorsa güven değerlendirmesi mevcut mod (RT Açık) üzerinden yapılır.
+    const trustModeKey = portObj && modeKey === 'off' && !portObj.modes?.off && portObj.modes?.on ? 'on' : modeKey;
     const trust = hasPortMetadata
-      ? assessPortTrust(portObj, modeKey)
+      ? assessPortTrust(portObj, trustModeKey)
       : { trusted: false, tier: 'unverified', reasons: ['Port doğrulama verisi yüklenemedi'], testers: 0, withEvidence: 0, ageHours: null };
 
     return {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { PortAvatarImg } from '../components/PortAvatar';
 import { StatusDot } from '../components/StatusDot';
@@ -23,8 +23,84 @@ async function openSafeUrl(url, setMessage) {
   try { await openExternal(url); } catch (reason) { setMessage(reason.message); }
 }
 
-function SecurityTicker({ label = 'GÜVENLİK UYARISI', items = [], duration = 38 }) {
-  if (!items.length) return null;
+function FpsSpecSelect({ value, onChange, groups = [], emptyLabel = 'Fark etmez', ariaLabel }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onPointerDown = (event) => {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  const allOptions = groups.flatMap((group) => group.options);
+  const selected = allOptions.find((option) => option.value === value);
+
+  const pick = (next) => {
+    setOpen(false);
+    if (next !== value) onChange(next);
+  };
+
+  return (
+    <div className={`fps-select${open ? ' is-open' : ''}`} ref={rootRef}>
+      <button
+        type="button"
+        className="fps-select-button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel || emptyLabel}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className={selected ? undefined : 'is-placeholder'}>{selected ? selected.label : emptyLabel}</span>
+        <Icon name="chevron" size={14} />
+      </button>
+      {open && (
+        <div className="fps-select-menu" role="listbox">
+          <button
+            type="button"
+            role="option"
+            aria-selected={!value}
+            className={`fps-select-option${!value ? ' is-selected' : ''}`}
+            onClick={() => pick('')}
+          >
+            <span>{emptyLabel}</span>
+            {!value && <Icon name="check" size={13} />}
+          </button>
+          {groups.map((group) => (
+            <div className="fps-select-group" key={group.label}>
+              {group.label && <span className="fps-select-group-label">{group.label}</span>}
+              {group.options.map((option) => (
+                <button
+                  type="button"
+                  role="option"
+                  key={option.value}
+                  aria-selected={option.value === value}
+                  className={`fps-select-option${option.value === value ? ' is-selected' : ''}`}
+                  onClick={() => pick(option.value)}
+                >
+                  <span>{option.label}</span>
+                  {option.value === value && <Icon name="check" size={13} />}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SecurityTicker({ label = 'GÜVENLİK UYARISI', items = [], duration = 38 }) {  if (!items.length) return null;
   const renderItems = (prefix) => items.map((text, index) => (
     <span className="security-ticker-item" key={`${prefix}-${index}`}>
       <i className="security-ticker-dot" aria-hidden="true" />
@@ -1073,44 +1149,50 @@ export function FpsEstimatorPage({ focusedPort = null, onClearFocus, onNavigate 
       <SecurityTicker label="GÜVENLİK UYARISI" items={FPS_TICKER_ITEMS} duration={42} />
 
       <form className="fps-spec-bar" onSubmit={(e) => e.preventDefault()}>
-        <label className="fps-spec-field fps-gpu-field">
+        <div className="fps-spec-field fps-gpu-field">
           <span className="fps-spec-label">
             Ekran Kartı
             {detectedGpu && selection.gpu === detectedGpu && <em className="fps-detected-tag">Algılandı</em>}
           </span>
-          <select value={selection.gpu} onChange={(e) => change('gpu', e.target.value)}>
-            <option value="">Kart seç</option>
-            {Object.entries(gpuGroups).map(([vendor, list]) => (
-              <optgroup key={vendor} label={vendor}>
-                {list.map((gpu) => <option key={gpu} value={gpu}>{gpu}</option>)}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+          <FpsSpecSelect
+            value={selection.gpu}
+            onChange={(next) => change('gpu', next)}
+            emptyLabel="Kart seç"
+            ariaLabel="Ekran kartı"
+            groups={Object.entries(gpuGroups).map(([vendor, list]) => ({
+              label: vendor,
+              options: list.map((gpu) => ({ value: gpu, label: gpu })),
+            }))}
+          />
+        </div>
 
-        <label className="fps-spec-field">
+        <div className="fps-spec-field">
           <span className="fps-spec-label">İşlemci</span>
-          <select value={selection.cpu} onChange={(e) => change('cpu', e.target.value)}>
-            <option value="">Fark etmez</option>
-            {Object.entries(cpuGroups).map(([vendor, list]) => (
-              <optgroup key={vendor} label={vendor}>
-                {list.map((cpu) => <option key={cpu} value={cpu}>{cpu}</option>)}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+          <FpsSpecSelect
+            value={selection.cpu}
+            onChange={(next) => change('cpu', next)}
+            emptyLabel="Fark etmez"
+            ariaLabel="İşlemci"
+            groups={Object.entries(cpuGroups).map(([vendor, list]) => ({
+              label: vendor,
+              options: list.map((cpu) => ({ value: cpu, label: cpu })),
+            }))}
+          />
+        </div>
 
-        <label className="fps-spec-field fps-ram-field">
+        <div className="fps-spec-field fps-ram-field">
           <span className="fps-spec-label">RAM</span>
-          <select value={selection.ram} onChange={(e) => change('ram', e.target.value)}>
-            <option value="">Fark etmez</option>
-            <option value="8">8 GB</option>
-            <option value="16">16 GB</option>
-            <option value="32">32 GB</option>
-            <option value="48">48 GB</option>
-            <option value="64">64 GB</option>
-          </select>
-        </label>
+          <FpsSpecSelect
+            value={selection.ram}
+            onChange={(next) => change('ram', next)}
+            emptyLabel="Fark etmez"
+            ariaLabel="RAM"
+            groups={[{
+              label: '',
+              options: ['8', '16', '32', '48', '64'].map((amount) => ({ value: amount, label: `${amount} GB` })),
+            }]}
+          />
+        </div>
 
         <div className="fps-spec-field">
           <span className="fps-spec-label">Sistem</span>

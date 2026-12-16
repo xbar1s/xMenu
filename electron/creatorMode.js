@@ -20,8 +20,8 @@ function downloadsDir() {
 function readCache() {
   try {
     const raw = fs.readFileSync(cachePath(), 'utf8');
-    const data = JSON.parse(raw);
-    if (Array.isArray(data.patches)) return data;
+    const data = normalizeManifest(JSON.parse(raw));
+    if (data && data.patches.length) return data;
   } catch {
     /* no cache */
   }
@@ -64,6 +64,22 @@ function normalizeStep(raw) {
   return null;
 }
 
+function normalizeStringList(value) {
+  return Array.isArray(value) ? value.map((item) => sanitizeName(item)).filter(Boolean) : [];
+}
+
+function normalizeInstall(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const url = sanitizeName(raw.url);
+  if (!/^https:\/\//i.test(url)) return null;
+  const file = sanitizeName(raw.file).replace(/[^A-Za-z0-9._-]/g, '_');
+  if (!file) return null;
+  const target = raw.target === 'path' ? 'path' : 'select';
+  const targetPath = target === 'path' ? sanitizeName(raw.path) : '';
+  if (target === 'path' && !targetPath) return null;
+  return { url, file, target, path: targetPath, label: sanitizeName(raw.label) || null };
+}
+
 function normalizePatch(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = sanitizeName(raw.id);
@@ -74,6 +90,7 @@ function normalizePatch(raw) {
   const patterns = Array.isArray(raw.processPatterns)
     ? raw.processPatterns.map((item) => sanitizeName(item).toLowerCase()).filter(Boolean)
     : DEFAULT_PROCESS_PATTERNS;
+  const install = normalizeInstall(raw.install);
   return {
     id,
     title,
@@ -84,6 +101,11 @@ function normalizePatch(raw) {
     closeGame: raw.closeGame !== false,
     processPatterns: patterns,
     steps,
+    install,
+    requiresFolder: Boolean(install) && install.target === 'select',
+    folderHint: sanitizeName(raw.folderHint) || 'Kurulum klasörünü seç',
+    defaultPaths: normalizeStringList(raw.defaultPaths),
+    expect: normalizeStringList(raw.expect),
   };
 }
 
@@ -352,17 +374,26 @@ async function getCreatorPatches({ force = false } = {}) {
     source: manifest.source,
     updated: manifest.updated,
     warning: manifest.warning || null,
-    patches: manifest.patches.map((patch) => ({
-      id: patch.id,
-      title: patch.title,
-      summary: patch.summary,
-      category: patch.category,
-      details: patch.details,
-      author: patch.author,
-      closeGame: patch.closeGame,
-      stepCount: patch.steps.length,
-      installed: Boolean(states?.[patch.id]?.installed),
-    })),
+    patches: manifest.patches.map((patch) => {
+      const payloadState = patch.install ? readPatchState(patch.id) : null;
+      return {
+        id: patch.id,
+        title: patch.title,
+        summary: patch.summary,
+        category: patch.category,
+        details: patch.details,
+        author: patch.author,
+        closeGame: patch.closeGame,
+        kind: patch.install ? 'files' : 'system',
+        requiresFolder: patch.requiresFolder,
+        folderHint: patch.folderHint,
+        defaultFolder: patch.requiresFolder ? defaultFolder(patch) : '',
+        stepCount: patch.install ? patch.steps.length + 1 : patch.steps.length,
+        installed: Boolean(states?.[patch.id]?.installed) || Boolean(payloadState),
+        targetDir: payloadState?.targetDir || '',
+        fileCount: payloadState ? (payloadState.added?.length || 0) + (payloadState.overwritten?.length || 0) : 0,
+      };
+    }),
   };
 }
 
@@ -393,10 +424,189 @@ function cleanupDownloads(patch, downloaded) {
   } catch { /* ignore */ }
 }
 
-async function applyCreatorPatch(patchId) {
+function stateDir() {
+  return path.join(app.getPath('userData'), 'creator-state');
+}
+
+function backupRoot() {
+  return path.join(app.getPath('userData'), 'creator-backups');
+}
+
+function statePath(id) {
+  return path.join(stateDir(), `${id}.json`);
+}
+
+function readPatchState(id) {
+  try {
+    const data = JSON.parse(fs.readFileSync(statePath(id), 'utf8'));
+    if (data && typeof data.targetDir === 'string') return data;
+  } catch {
+    /* yok */
+  }
+  return null;
+}
+
+function writePatchState(id, value) {
+  fs.mkdirSync(stateDir(), { recursive: true });
+  fs.writeFileSync(statePath(id), JSON.stringify(value, null, 2), 'utf8');
+}
+
+function clearPatchState(id) {
+  try { fs.unlinkSync(statePath(id)); } catch { /* ignore */ }
+}
+
+function expandEnv(value) {
+  return String(value).replace(/%([^%]+)%/g, (match, name) => process.env[name] ?? match);
+}
+
+function defaultFolder(patch) {
+  for (const entry of patch.defaultPaths) {
+    const expanded = expandEnv(entry);
+    try {
+      if (expanded && fs.existsSync(expanded) && fs.statSync(expanded).isDirectory()) return expanded;
+    } catch {
+      /* ignore */
+    }
+  }
+  return '';
+}
+
+function isInside(parent, child) {
+  const root = path.resolve(parent);
+  const target = path.resolve(child);
+  return target === root || target.startsWith(root + path.sep);
+}
+
+function walkFiles(root, prefix = '') {
+  const entries = fs.readdirSync(prefix ? path.join(root, prefix) : root, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) files.push(...walkFiles(root, rel));
+    else files.push(rel);
+  }
+  return files;
+}
+
+function pruneEmptyDirs(targetRoot, rel) {
+  let dir = path.dirname(path.resolve(targetRoot, rel));
+  const root = path.resolve(targetRoot);
+  while (dir.startsWith(root + path.sep)) {
+    try {
+      if (fs.readdirSync(dir).length) break;
+      fs.rmdirSync(dir);
+    } catch {
+      break;
+    }
+    dir = path.dirname(dir);
+  }
+}
+
+const EXPAND_SCRIPT = (zipPath, destination) => `
+$ErrorActionPreference = 'Stop'
+Expand-Archive -LiteralPath ${quotePs(zipPath)} -DestinationPath ${quotePs(destination)} -Force
+`;
+
+async function installPayload(patch, targetDir) {
+  const directory = downloadsDir();
+  fs.mkdirSync(directory, { recursive: true });
+  const zipPath = path.join(directory, patch.install.file);
+  const response = await fetch(patch.install.url, { headers: { 'User-Agent': 'xMenu-creator-mode' } });
+  if (!response.ok) throw new Error(`Yama paketi indirilemedi (HTTP ${response.status}).`);
+  fs.writeFileSync(zipPath, Buffer.from(await response.arrayBuffer()));
+
+  const extractDir = path.join(directory, `extract-${patch.id}-${Date.now()}`);
+  fs.mkdirSync(extractDir, { recursive: true });
+  try {
+    const expanded = await runPowerShell(EXPAND_SCRIPT(zipPath, extractDir), 180000);
+    if (expanded.code !== 0) throw new Error(`Paket açılamadı: ${String(expanded.stderr || '').trim() || expanded.code}`);
+    const files = walkFiles(extractDir);
+    if (!files.length) throw new Error('Yama paketi boş görünüyor.');
+
+    const targetRoot = path.resolve(targetDir);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backupDir = path.join(backupRoot(), `${patch.id}-${stamp}`);
+    const added = [];
+    const overwritten = [];
+
+    try {
+      for (const rel of files) {
+        const source = path.join(extractDir, rel);
+        const destination = path.resolve(targetRoot, rel);
+        if (!isInside(targetRoot, destination)) throw new Error('Paket, seçilen klasörün dışına yazmaya çalışıyor.');
+        fs.mkdirSync(path.dirname(destination), { recursive: true });
+        if (fs.existsSync(destination)) {
+          const backupPath = path.join(backupDir, rel);
+          fs.mkdirSync(path.dirname(backupPath), { recursive: true });
+          fs.copyFileSync(destination, backupPath);
+          overwritten.push(rel);
+        } else {
+          added.push(rel);
+        }
+        fs.copyFileSync(source, destination);
+      }
+    } finally {
+      if (added.length || overwritten.length) {
+        writePatchState(patch.id, {
+          targetDir: targetRoot,
+          backupDir,
+          added,
+          overwritten,
+          installedAt: new Date().toISOString(),
+        });
+      }
+    }
+
+    return { targetDir: targetRoot, fileCount: files.length, added: added.length, overwritten: overwritten.length };
+  } finally {
+    try { fs.rmSync(extractDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    try { fs.unlinkSync(zipPath); } catch { /* ignore */ }
+    try {
+      if (fs.existsSync(directory) && fs.readdirSync(directory).length === 0) fs.rmdirSync(directory);
+    } catch { /* ignore */ }
+  }
+}
+
+function restorePayload(patchId) {
+  const state = readPatchState(patchId);
+  if (!state) return { removed: 0, restored: 0 };
+  const targetRoot = path.resolve(state.targetDir);
+  let removed = 0;
+  let restored = 0;
+  for (const rel of state.added || []) {
+    const file = path.resolve(targetRoot, rel);
+    if (!isInside(targetRoot, file)) continue;
+    try {
+      fs.unlinkSync(file);
+      removed += 1;
+      pruneEmptyDirs(targetRoot, rel);
+    } catch { /* ignore */ }
+  }
+  for (const rel of state.overwritten || []) {
+    const source = path.join(state.backupDir, rel);
+    const destination = path.resolve(targetRoot, rel);
+    if (!isInside(targetRoot, destination)) continue;
+    try {
+      fs.copyFileSync(source, destination);
+      restored += 1;
+    } catch { /* ignore */ }
+  }
+  try { fs.rmSync(state.backupDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  clearPatchState(patchId);
+  return { removed, restored };
+}
+
+async function applyCreatorPatch(patchId, { targetDir = '' } = {}) {
   return withManifest(async (manifest, tempFile) => {
     const patch = manifest.patches.find((item) => item.id === patchId);
     if (!patch) throw new Error('Yama bulunamadı.');
+    if (patch.install) {
+      if (readPatchState(patch.id)) throw new Error('Bu yama zaten yüklü. Önce kaldır, sonra yeniden uygula.');
+      if (!targetDir) throw new Error('Kurulum için klasör seçilmedi.');
+      if (!fs.existsSync(targetDir) || !fs.statSync(targetDir).isDirectory()) throw new Error('Seçilen klasör bulunamadı.');
+      const missing = patch.expect.filter((entry) => !fs.existsSync(path.join(targetDir, entry)));
+      if (missing.length) throw new Error(`Seçilen klasör bu yama için uygun değil: ${missing.join(', ')} bulunamadı.`);
+    }
     const downloaded = await downloadStepFiles(patch);
     const prepared = {
       patches: manifest.patches.map((item) => ({
@@ -411,12 +621,20 @@ async function applyCreatorPatch(patchId) {
     fs.writeFileSync(preparedFile, JSON.stringify(prepared), 'utf8');
     try {
       const result = await runPowerShellJson((resultFile) => APPLY_SCRIPT(preparedFile, patchId, resultFile));
+      let payload = null;
+      if (patch.install) payload = await installPayload(patch, targetDir);
+      const applied = Array.isArray(result.applied) ? result.applied : [];
+      if (payload) applied.push(`${payload.fileCount} dosya yazıldı (${payload.overwritten} dosya yedeklendi)`);
       return {
         id: patchId,
         killed: Array.isArray(result.killed) ? result.killed : [],
-        applied: Array.isArray(result.applied) ? result.applied : [],
+        applied,
         skipped: Array.isArray(result.skipped) ? result.skipped : [],
         failed: Array.isArray(result.failed) ? result.failed : [],
+        files: payload?.fileCount ?? 0,
+        overwritten: payload?.overwritten ?? 0,
+        added: payload?.added ?? 0,
+        targetDir: payload?.targetDir || '',
       };
     } finally {
       try { fs.unlinkSync(preparedFile); } catch { /* ignore */ }
@@ -426,13 +644,20 @@ async function applyCreatorPatch(patchId) {
 }
 
 async function revertCreatorPatch(patchId) {
-  return withManifest(async (_manifest, tempFile) => {
+  return withManifest(async (manifest, tempFile) => {
+    const patch = manifest.patches.find((item) => item.id === patchId);
     const result = await runPowerShellJson((resultFile) => REVERT_SCRIPT(tempFile, patchId, resultFile));
+    const payload = patch?.install ? restorePayload(patchId) : { removed: 0, restored: 0 };
+    const removed = Array.isArray(result.removed) ? [...result.removed] : [];
+    if (payload.restored) removed.push(`${payload.restored} dosya geri yüklendi`);
+    if (payload.removed) removed.push(`${payload.removed} dosya silindi`);
     return {
       id: patchId,
-      removed: Array.isArray(result.removed) ? result.removed : [],
+      removed,
       skipped: Array.isArray(result.skipped) ? result.skipped : [],
       failed: Array.isArray(result.failed) ? result.failed : [],
+      filesRemoved: payload.removed,
+      filesRestored: payload.restored,
     };
   });
 }

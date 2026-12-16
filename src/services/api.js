@@ -53,10 +53,16 @@ export async function getCreatorPatches(options = {}) {
   return bridge.getCreatorPatches(options);
 }
 
-export async function applyCreatorPatch(id) {
+export async function applyCreatorPatch(id, options = {}) {
   const bridge = getDesktopApi();
   if (!bridge?.applyCreatorPatch) throw new Error('Yama uygulama yalnızca masaüstü uygulamasında kullanılabilir.');
-  return bridge.applyCreatorPatch(id);
+  return bridge.applyCreatorPatch(id, options);
+}
+
+export async function pickCreatorFolder(options = {}) {
+  const bridge = getDesktopApi();
+  if (!bridge?.pickCreatorFolder) throw new Error('Klasör seçimi yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.pickCreatorFolder(options);
 }
 
 export async function revertCreatorPatch(id) {

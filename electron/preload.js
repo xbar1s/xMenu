@@ -11,8 +11,9 @@ contextBridge.exposeInMainWorld('xMenuDesktop', {
   downloadUpdate: () => ipcRenderer.invoke('download-update'),
   openReleasePage: (url) => ipcRenderer.invoke('open-release-page', url),
   getCreatorPatches: (options) => ipcRenderer.invoke('creator-mode:list', options),
-  applyCreatorPatch: (id) => ipcRenderer.invoke('creator-mode:apply', id),
+  applyCreatorPatch: (id, options) => ipcRenderer.invoke('creator-mode:apply', id, options),
   revertCreatorPatch: (id) => ipcRenderer.invoke('creator-mode:revert', id),
+  pickCreatorFolder: (options) => ipcRenderer.invoke('creator-mode:pick-folder', options),
   windowControl: (action) => ipcRenderer.invoke('window-control', action),
   isMaximized: () => ipcRenderer.invoke('window-is-maximized'),
   onUpdateProgress: (callback) => {

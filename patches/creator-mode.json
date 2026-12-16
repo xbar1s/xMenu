@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "updated": "2026-12-16",
   "patches": [
     {
@@ -8,7 +8,7 @@
       "summary": "Yüksek hızda yolların bulanıklaşmasını ve anlık takılmaları önler.",
       "category": "Performans",
       "details": "Doku akışı ertelenmesini kapatır (LARP_DEFER_LISTS=0) ve NVIDIA sürücüsünün shader önbelleğini sınırsız yapar (ShaderCacheSize=0xFFFFFFFF). Böylece yüksek hızda yolların geç yüklenip bulanıklaşması ve shader derlemesinden kaynaklanan anlık takılmalar azalır. Shader önbelleği adımı yönetici izni ister; izin yoksa sessizce atlanır. Yama kaldırıldığında değişiklikler geri alınır.",
-      "author": "xMenu",
+      "author": "Barış",
       "closeGame": true,
       "processPatterns": [
         "larp",
@@ -36,6 +36,75 @@
           "label": "NVIDIA shader önbelleği sınırsız yapıldı"
         }
       ]
+    },
+    {
+      "id": "larp-fps-boost",
+      "title": "Larp FPS Arttırma",
+      "summary": "Larp kurulumuna optimize edilmiş options.ini, başlatıcı ve DLSS/Streamline dosyaları kurar.",
+      "category": "Performans",
+      "details": "Larp'ın kurulu olduğu klasörü seçtiğinde bin\\ ve options.ini ile birlikte DLSS/Streamline ve MFG dosyaları kopyalanır. options.ini içinde frame_rate = 30 ve stream_budget = 3500 ayarları gelir; mevcut options.ini ve bin\\launch.ps1 dosyalarının yedeği otomatik alınır. 'Kaldır' seçildiğinde yedeklenen dosyalar geri yüklenir, yeni eklenen dosyalar silinir.",
+      "author": "Barış",
+      "closeGame": true,
+      "folderHint": "Larp'ın kurulu olduğu klasörü seç (içinde bin ve options.ini olmalı)",
+      "defaultPaths": [
+        "C:\\Gta6\\Larp",
+        "%USERPROFILE%\\Desktop\\Gta6\\Larp",
+        "%USERPROFILE%\\Gta6\\Larp"
+      ],
+      "expect": [
+        "bin",
+        "options.ini"
+      ],
+      "install": {
+        "url": "https://github.com/xbar1s/xMenu/releases/download/patch-assets-v1/larp-fps.zip",
+        "file": "larp-fps.zip",
+        "target": "select",
+        "label": "Larp FPS paketi"
+      }
+    },
+    {
+      "id": "save-100",
+      "title": "Save %100 (Tamamlanmış Kayıt)",
+      "summary": "Oyunun kayıt klasörüne %100 tamamlanmış save dosyasını kurar.",
+      "category": "Kayıt",
+      "details": "VODKA kullanıyorsan AppData\\Roaming\\app.skuza.vodka\\data, Larp kullanıyorsan Gta6\\Larp\\data klasörünü seç. Paket, seçtiğin klasörün içine 7952987A klasörünü yazar; aynı isimde dosya varsa önce yedeklenir. 'Kaldır' seçildiğinde yeni eklenen dosyalar silinir, üzerine yazılan dosyalar yedeğinden geri getirilir.",
+      "author": "Barış",
+      "closeGame": true,
+      "folderHint": "Kayıt klasörünü seç: VODKA -> AppData\\Roaming\\app.skuza.vodka\\data | Larp -> Gta6\\Larp\\data",
+      "defaultPaths": [
+        "%APPDATA%\\app.skuza.vodka\\data",
+        "C:\\Gta6\\Larp\\data",
+        "%USERPROFILE%\\Desktop\\Gta6\\Larp\\data",
+        "%USERPROFILE%\\Gta6\\Larp\\data"
+      ],
+      "install": {
+        "url": "https://github.com/xbar1s/xMenu/releases/download/patch-assets-v1/save-100.zip",
+        "file": "save-100.zip",
+        "target": "select",
+        "label": "Save %100 paketi"
+      }
+    },
+    {
+      "id": "tr-yama",
+      "title": "Türkçe Yama",
+      "summary": "Oyun metinlerini Türkçeye çeviren yamayı winmm.dll ile birlikte mods klasörüne kurar.",
+      "category": "Çeviri",
+      "details": "VODKA kullanıyorsan AppData\\Local\\VODKA\\mods, Larp kullanıyorsan Gta6\\Larp\\mods klasörünü seç. Klasör yoksa oluşturabilirsin. tr_yama klasörü ve winmm.dll mods klasörüne kopyalanır; aynı isimde dosya varsa önce yedeklenir. Değişiklikler oyunu yeniden başlatınca geçerli olur; tr_yama.ini üzerinden yama açılıp kapatılabilir.",
+      "author": "Barış",
+      "closeGame": true,
+      "folderHint": "Mods klasörünü seç: VODKA -> AppData\\Local\\VODKA\\mods | Larp -> Gta6\\Larp\\mods",
+      "defaultPaths": [
+        "%LOCALAPPDATA%\\VODKA\\mods",
+        "C:\\Gta6\\Larp\\mods",
+        "%USERPROFILE%\\Desktop\\Gta6\\Larp\\mods",
+        "%USERPROFILE%\\Gta6\\Larp\\mods"
+      ],
+      "install": {
+        "url": "https://github.com/xbar1s/xMenu/releases/download/patch-assets-v1/tr-yama.zip",
+        "file": "tr-yama.zip",
+        "target": "select",
+        "label": "Türkçe yama paketi"
+      }
     }
   ]
 }

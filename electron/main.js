@@ -1,11 +1,11 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const { spawn } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const DiscordRPC = require('discord-rpc');
-const { checkForUpdate, downloadAndInstallUpdate } = require('./updater');
+const { checkForUpdate, currentAppVersion, downloadAndInstallUpdate } = require('./updater');
 const { getCreatorPatches, applyCreatorPatch, revertCreatorPatch } = require('./creatorMode');
 
 const PORTWATCH_ORIGIN = 'https://portwatch-vi.xyz';
@@ -260,7 +260,7 @@ ipcMain.handle('launch-xmenu-cmd', () => {
 });
 
 ipcMain.handle('fetch-portwatch', (_event, url) => fetchPortWatch(url));
-ipcMain.handle('get-version', () => app.getVersion());
+ipcMain.handle('get-version', () => currentAppVersion());
 ipcMain.handle('get-machine-name', () => {
   try {
     return os.hostname();
@@ -298,8 +298,19 @@ ipcMain.handle('window-control', (event, action) => {
 });
 ipcMain.handle('window-is-maximized', (event) => BrowserWindow.fromWebContents(event.sender)?.isMaximized() || false);
 ipcMain.handle('creator-mode:list', (_event, options) => getCreatorPatches({ force: Boolean(options?.force) }));
-ipcMain.handle('creator-mode:apply', (_event, id) => applyCreatorPatch(String(id || '')));
+ipcMain.handle('creator-mode:apply', (_event, id, options) => applyCreatorPatch(String(id || ''), { targetDir: String(options?.targetDir || '') }));
 ipcMain.handle('creator-mode:revert', (_event, id) => revertCreatorPatch(String(id || '')));
+ipcMain.handle('creator-mode:pick-folder', async (event, options) => {
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showOpenDialog(window, {
+    title: String(options?.title || 'Klasör seç'),
+    defaultPath: String(options?.defaultPath || '') || undefined,
+    buttonLabel: 'Bu klasörü seç',
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (result.canceled || !result.filePaths.length) return '';
+  return result.filePaths[0];
+});
 
 app.whenReady().then(() => {
   setupJumpList();

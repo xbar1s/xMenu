@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Icon } from './components/Icon';
 import { PortAvatarImg } from './components/PortAvatar';
 import { StatusDot } from './components/StatusDot';
-import { CreatorModePage, FpsEstimatorPage, InstalledModsPage, ModCatalogPage, PortTrackerPage } from './pages/PortWatchPages';
+import { CreatorModePage, FpsEstimatorPage, HatalarPage, InstalledModsPage, ModCatalogPage, PortTrackerPage } from './pages/PortWatchPages';
 import { checkForUpdate, downloadUpdate, getAppVersion, getMachineName, onUpdateProgress, openExternal } from './services/api';
 import { portWatchApi } from './services/portwatch';
 import './styles.css';
@@ -14,6 +14,7 @@ const primaryNav = [
   { label: 'Port Takibi', icon: 'gauge', page: 'Port Takibi' },
   { label: 'FPS Tahmini', icon: 'activity', page: 'FPS Tahmini' },
   { label: 'Yaratıcı Modu', icon: 'bolt', page: 'Yaratıcı Modu' },
+  { label: 'Hatalar', icon: 'alert', page: 'Hatalar' },
 ];
 
 const OVERVIEW_MILESTONES = [
@@ -681,6 +682,7 @@ function App() {
             activePage === 'Port Takibi' ? <PortTrackerPage onOpenEstimate={(port) => navigate('FPS Tahmini', { estimatePort: port })} /> :
             activePage === 'FPS Tahmini' ? <FpsEstimatorPage focusedPort={focusedEstimatePort} onClearFocus={() => setFocusedEstimatePort(null)} onNavigate={navigate} /> :
             activePage === 'Yaratıcı Modu' ? <CreatorModePage /> :
+            activePage === 'Hatalar' ? <HatalarPage /> :
             activePage === 'Yüklü Modlar' ? <InstalledModsPage /> :
             null}
         </div>

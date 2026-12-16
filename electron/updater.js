@@ -13,6 +13,19 @@ const CHECK_CACHE_MS = 60_000;
 let cachedCheck = null;
 let activeDownload = null;
 
+// Paketlenmemiş (geliştirme / test) çalıştırmada app.getVersion() Electron'un
+// sürümünü döndürür; bu yüzden paket sürümünü package.json'dan oku.
+function currentAppVersion() {
+  if (app.isPackaged) return app.getVersion();
+  try {
+    const pkg = require('../package.json');
+    if (pkg && pkg.version) return String(pkg.version);
+  } catch {
+    /* ignore */
+  }
+  return app.getVersion();
+}
+
 function parseVersion(value) {
   const match = String(value ?? '').trim().match(/(\d+)\.(\d+)\.(\d+)(?:[-.]?([0-9A-Za-z.-]+))?/);
   if (!match) return null;
@@ -91,7 +104,7 @@ async function fetchLatestRelease() {
   const response = await fetch(RELEASES_API_URL, {
     headers: {
       Accept: 'application/vnd.github+json',
-      'User-Agent': `xMenu/${app.getVersion()}`,
+      'User-Agent': `xMenu/${currentAppVersion()}`,
     },
   });
   if (response.status === 404) return null;
@@ -100,7 +113,7 @@ async function fetchLatestRelease() {
 }
 
 async function checkForUpdate(options = {}) {
-  const currentVersion = normalizeVersionLabel(app.getVersion());
+  const currentVersion = normalizeVersionLabel(currentAppVersion());
   if (!options.force && cachedCheck && Date.now() - cachedCheck.at < CHECK_CACHE_MS) {
     return { ...cachedCheck.data, current: currentVersion };
   }
@@ -174,7 +187,7 @@ async function downloadAndInstallUpdate(sender) {
 
     const response = await fetch(url, {
       redirect: 'follow',
-      headers: { 'User-Agent': `xMenu/${app.getVersion()}`, Accept: 'application/octet-stream' },
+      headers: { 'User-Agent': `xMenu/${currentAppVersion()}`, Accept: 'application/octet-stream' },
     });
     if (!response.ok || !response.body) throw new Error(`Güncelleme indirilemedi (${response.status}).`);
 
@@ -257,6 +270,7 @@ function resetUpdateCache() {
 
 module.exports = {
   checkForUpdate,
+  currentAppVersion,
   downloadAndInstallUpdate,
   resetUpdateCache,
   compareVersions,

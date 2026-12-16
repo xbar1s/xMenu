@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { PortAvatarImg } from '../components/PortAvatar';
 import { StatusDot } from '../components/StatusDot';
-import { applyCreatorPatch, getCreatorPatches, launchInstaller, openExternal, revertCreatorPatch } from '../services/api';
+import { Markdown } from '../components/Markdown';
+import { applyCreatorPatch, getCreatorPatches, launchInstaller, openExternal, pickCreatorFolder, revertCreatorPatch } from '../services/api';
+import hatalarMarkdown from '../content/hatalar.md?raw';
 import { portWatchApi } from '../services/portwatch';
 
 function DataState({ loading, error, empty, children }) {
@@ -64,6 +66,13 @@ const CREATOR_TICKER_ITEMS = [
   'Yönetici izni gerektiren adımlar izin yoksa sessizce atlanır ve sonuç bildiriminde ayrıca belirtilir.',
   'İndirilen yardımcı dosyalar geçici klasörde tutulur, iş bitince otomatik silinir.',
   '··· menüsündeki Kaldır ile yapılan değişiklikler geri alınır.',
+];
+
+const HATALAR_TICKER_ITEMS = [
+  'Yamalar oyun dosyalarını değiştirir; değiştirilen her dosyanın yedeği otomatik alınır ve "Kaldır" ile geri yüklenir.',
+  'Kurulumdan önce oyunu kapat ve klasör seçiminde doğru dizini göster; yanlış klasör seçersen dosyalar oraya yazılır.',
+  'Yönetici izni isteyen adımlar izinsiz çalışmaz, sessizce atlanır.',
+  'Yama dosyaları üçüncü taraf kaynaklardan gelir; xMenu yalnızca kurulumu kolaylaştırır, içeriği garanti etmez.',
 ];
 
 function UnverifiedRepoModal({ target, onCancel, onConfirm }) {
@@ -1412,7 +1421,7 @@ export function InstalledModsPage() {
 
 function CreatorPatchRow({ patch, busy, openMenu, showDetails, onMenu, onApply, onRevert, onDetails }) {
   return (
-    <article className={`creator-row panel-glow${patch.installed ? ' is-installed' : ''}${busy ? ' is-busy' : ''}`}>
+    <article className={`creator-row panel-glow${patch.installed ? ' is-installed' : ''}${busy ? ' is-busy' : ''}${openMenu ? ' is-open' : ''}`}>
       <div className="creator-row-main">
         <span className="creator-row-title">
           <i className="creator-dot" aria-hidden="true" />
@@ -1422,20 +1431,30 @@ function CreatorPatchRow({ patch, busy, openMenu, showDetails, onMenu, onApply, 
         <div className="creator-row-tags">
           <span>{patch.category}</span>
           <span>{patch.stepCount} adım</span>
+          {patch.requiresFolder && <span className="is-folder">klasör seçer</span>}
+          {patch.kind === 'files' && patch.installed && patch.fileCount > 0 && <span className="is-on">{patch.fileCount} dosya</span>}
           {patch.closeGame && <span className="is-warn">oyunu kapatır</span>}
         </div>
         {showDetails && (
           <div className="creator-row-detail">
             {patch.details || 'Ek ayrıntı yok. Yama uygulanırken adımlar tek tek çalıştırılır ve sonuç yukarıdaki bildirimde gösterilir.'}
+            {patch.requiresFolder && <small>Klasör seçimi: {patch.folderHint}</small>}
+            {patch.installed && patch.targetDir && <small>Kurulu klasör: {patch.targetDir}</small>}
             {patch.author && <small>Hazırlayan: {patch.author}</small>}
           </div>
         )}
       </div>
       <span className={`creator-state${patch.installed ? ' is-on' : ''}`}>{patch.installed ? 'Yüklü' : 'Yüklü değil'}</span>
-      <button type="button" className="creator-install" disabled={busy} onClick={onApply}>
-        <Icon name={busy ? 'refresh' : patch.installed ? 'refresh' : 'download'} size={14} />
-        {busy ? 'Uygulanıyor' : patch.installed ? 'Yeniden uygula' : 'Yükle'}
-      </button>
+      {patch.kind === 'files' && patch.installed && !busy ? (
+        <button type="button" className="creator-install is-remove" onClick={onRevert}>
+          <Icon name="close" size={14} /> Kaldır
+        </button>
+      ) : (
+        <button type="button" className="creator-install" disabled={busy} onClick={onApply}>
+          <Icon name={busy ? 'refresh' : patch.installed ? 'refresh' : 'download'} size={14} />
+          {busy ? (patch.kind === 'files' ? 'Kuruluyor' : 'Uygulanıyor') : patch.installed ? 'Yeniden uygula' : 'Yükle'}
+        </button>
+      )}
       <button type="button" className="creator-more" aria-label="Diğer işlemler" onClick={onMenu}>···</button>
       {openMenu && (
         <div className="creator-menu" role="menu">
@@ -1444,6 +1463,28 @@ function CreatorPatchRow({ patch, busy, openMenu, showDetails, onMenu, onApply, 
         </div>
       )}
     </article>
+  );
+}
+
+function CreatorHelp() {
+  return (
+    <div className="creator-help panel-glow">
+      <div className="creator-help-head">
+        <span><Icon name="help" size={15} /> Hatalar ve çözümleri</span>
+        <small>VRAM bazlı hata çözümleri</small>
+      </div>
+      <div className="creator-help-body"><Markdown text={hatalarMarkdown} /></div>
+    </div>
+  );
+}
+
+export function HatalarPage() {
+  return (
+    <section className="data-page creator-page">
+      <PageHeader eyebrow="Sorun giderme" title="Hatalar" description="Larp'ta karşılaşılan hatalar, kodları ve VRAM grubuna göre çözümleri." />
+      <SecurityTicker label="UYARI" items={HATALAR_TICKER_ITEMS} duration={46} />
+      <CreatorHelp />
+    </section>
   );
 }
 
@@ -1478,11 +1519,24 @@ export function CreatorModePage() {
   }, [notice]);
 
   const applyPatch = async (patch) => {
-    setBusyId(patch.id);
     setMenuId('');
     setNotice(null);
+    let targetDir = '';
+    if (patch.requiresFolder) {
+      try {
+        targetDir = await pickCreatorFolder({ title: patch.folderHint || 'Kurulum klasörünü seç', defaultPath: patch.defaultFolder || '' });
+      } catch (reason) {
+        setNotice({ tone: 'error', title: 'Klasör seçilemedi', text: reason.message });
+        return;
+      }
+      if (!targetDir) {
+        setNotice({ tone: 'warn', title: 'Kurulum iptal edildi', text: 'Klasör seçilmediği için hiçbir dosya değiştirilmedi.' });
+        return;
+      }
+    }
+    setBusyId(patch.id);
     try {
-      const result = await applyCreatorPatch(patch.id);
+      const result = await applyCreatorPatch(patch.id, { targetDir });
       const bits = [];
       if (result.killed?.length) bits.push(`${result.killed.length} uygulama kapatıldı (${result.killed.join(', ')})`);
       if (result.applied?.length) bits.push(`uygulandı: ${result.applied.join(', ')}`);

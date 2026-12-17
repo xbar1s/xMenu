@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, session } = require('electron');
 const { spawn } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
@@ -116,6 +116,27 @@ function setupJumpList() {
   }
 }
 
+function isAppNavigationAllowed(value) {
+  try {
+    const target = new URL(value);
+    if (process.env.VITE_DEV_SERVER_URL) {
+      return target.origin === new URL(process.env.VITE_DEV_SERVER_URL).origin;
+    }
+    if (target.protocol !== 'file:') return false;
+    const appRoot = pathToFileURL(path.resolve(__dirname, '..')).href;
+    return target.href.startsWith(appRoot);
+  } catch {
+    return false;
+  }
+}
+
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.on('will-navigate', (event, url) => {
+    if (!isAppNavigationAllowed(url)) event.preventDefault();
+  });
+});
+
 function getWindowOptions() {
   return {
     width: 1440,
@@ -136,6 +157,10 @@ function getWindowOptions() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: false,
+      spellcheck: false,
+      navigateOnDragDrop: false,
+      devTools: !app.isPackaged,
     },
   };
 }
@@ -174,6 +199,8 @@ function createSplashWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      webviewTag: false,
+      devTools: false,
     },
   });
   splash.setIgnoreMouseEvents(true);
@@ -263,7 +290,13 @@ ipcMain.handle('fetch-portwatch', (_event, url) => fetchPortWatch(url));
 ipcMain.handle('get-version', () => currentAppVersion());
 ipcMain.handle('get-machine-name', () => {
   try {
-    return os.hostname();
+    const host = String(os.hostname() || '').trim();
+    if (host) return host;
+  } catch {
+    /* ignore */
+  }
+  try {
+    return String(process.env.COMPUTERNAME || '').trim();
   } catch {
     return '';
   }
@@ -313,6 +346,12 @@ ipcMain.handle('creator-mode:pick-folder', async (event, options) => {
 });
 
 app.whenReady().then(() => {
+  try {
+    session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+    session.defaultSession.setPermissionCheckHandler(() => false);
+  } catch {
+    // Permission handlers are best-effort hardening.
+  }
   setupJumpList();
   createMainWindow();
   startDiscordRichPresence();

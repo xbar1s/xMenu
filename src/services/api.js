@@ -21,12 +21,20 @@ export async function getAppVersion() {
 
 export async function getMachineName() {
   const bridge = getDesktopApi();
-  if (!bridge?.getMachineName) return '';
-  try {
-    return (await bridge.getMachineName()) || '';
-  } catch {
-    return '';
+  if (!bridge?.getMachineName) {
+    const previewName = window.__XMENU_DEV_MACHINE_NAME__;
+    return typeof previewName === 'string' ? previewName.trim() : '';
   }
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const value = String((await bridge.getMachineName()) || '').trim();
+      if (value) return value;
+    } catch {
+      /* tekrar dene */
+    }
+    if (attempt === 0) await new Promise((resolve) => { setTimeout(resolve, 300); });
+  }
+  return '';
 }
 
 export async function checkForUpdate(options = {}) {

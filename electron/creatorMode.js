@@ -1,5 +1,6 @@
 const { app } = require('electron');
 const { spawn } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -28,6 +29,15 @@ function readCache() {
   return null;
 }
 
+function normalizeSha256(value) {
+  const clean = String(value || '').trim().toLowerCase();
+  return /^[a-f0-9]{64}$/.test(clean) ? clean : '';
+}
+
+function sha256Hex(buffer) {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
+
 function sanitizeName(value) {
   return String(value || '').trim();
 }
@@ -53,7 +63,7 @@ function normalizeStep(raw) {
     if (!/^https:\/\//i.test(url)) return null;
     const file = sanitizeName(raw.file).replace(/[^A-Za-z0-9._-]/g, '_');
     if (!file) return null;
-    return { type, url, file, label, deleteAfter: raw.deleteAfter !== false };
+    return { type, url, file, sha256: normalizeSha256(raw.sha256), label, deleteAfter: raw.deleteAfter !== false };
   }
   if (type === 'run') {
     const file = sanitizeName(raw.file);
@@ -77,7 +87,7 @@ function normalizeInstall(raw) {
   const target = raw.target === 'path' ? 'path' : 'select';
   const targetPath = target === 'path' ? sanitizeName(raw.path) : '';
   if (target === 'path' && !targetPath) return null;
-  return { url, file, target, path: targetPath, label: sanitizeName(raw.label) || null };
+  return { url, file, sha256: normalizeSha256(raw.sha256), target, path: targetPath, label: sanitizeName(raw.label) || null };
 }
 
 function normalizePatch(raw) {
@@ -349,8 +359,8 @@ $json = @{ removed = @($removed); skipped = @($skipped); failed = @($failed) } |
 [System.IO.File]::WriteAllText(${quotePs(outPath)}, $json, (New-Object System.Text.UTF8Encoding($false)))
 `;
 
-async function withManifest(fn) {
-  const manifest = await getManifest();
+async function withManifest(fn, { fresh = false } = {}) {
+  const manifest = await getManifest({ force: fresh });
   const tempFile = writeManifestTemp(manifest);
   try {
     return await fn(manifest, tempFile);
@@ -406,6 +416,9 @@ async function downloadStepFiles(patch) {
     const response = await fetch(step.url, { headers: { 'User-Agent': 'xMenu-creator-mode' } });
     if (!response.ok) throw new Error(`${step.file} indirilemedi (HTTP ${response.status})`);
     const buffer = Buffer.from(await response.arrayBuffer());
+    if (step.sha256 && sha256Hex(buffer) !== step.sha256) {
+      throw new Error(`${step.file} bütünlük doğrulamasından geçemedi (SHA-256 uyuşmuyor).`);
+    }
     fs.writeFileSync(target, buffer);
     downloaded.set(step.file, target);
   }
@@ -513,7 +526,12 @@ async function installPayload(patch, targetDir) {
   const zipPath = path.join(directory, patch.install.file);
   const response = await fetch(patch.install.url, { headers: { 'User-Agent': 'xMenu-creator-mode' } });
   if (!response.ok) throw new Error(`Yama paketi indirilemedi (HTTP ${response.status}).`);
-  fs.writeFileSync(zipPath, Buffer.from(await response.arrayBuffer()));
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (!patch.install.sha256) throw new Error('Yama paketi için güvenlik özeti eksik; manifest güncellenemedi.');
+  if (sha256Hex(buffer) !== patch.install.sha256) {
+    throw new Error('Yama paketi bütünlük doğrulamasından geçemedi (SHA-256 uyuşmuyor).');
+  }
+  fs.writeFileSync(zipPath, buffer);
 
   const extractDir = path.join(directory, `extract-${patch.id}-${Date.now()}`);
   fs.mkdirSync(extractDir, { recursive: true });
@@ -640,7 +658,7 @@ async function applyCreatorPatch(patchId, { targetDir = '' } = {}) {
       try { fs.unlinkSync(preparedFile); } catch { /* ignore */ }
       cleanupDownloads(patch, downloaded);
     }
-  });
+  }, { fresh: true });
 }
 
 async function revertCreatorPatch(patchId) {

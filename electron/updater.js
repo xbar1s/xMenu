@@ -9,6 +9,7 @@ const RELEASE_DOWNLOAD_HOST = 'github.com';
 const RELEASE_DOWNLOAD_PREFIX = '/xbar1s/xMenu/releases/download/';
 const SETUP_ASSET_PATTERN = /^xMenu-(.+)-Setup\.exe$/i;
 const CHECK_CACHE_MS = 60_000;
+const TRUSTED_DOWNLOAD_SUFFIXES = ['github.com', 'githubusercontent.com'];
 
 let cachedCheck = null;
 let activeDownload = null;
@@ -163,8 +164,9 @@ async function fetchInstallerAssetUrl(assetName) {
   const asset = pickInstallerAsset(rawAssets);
   if (!asset || asset.name !== assetName) throw new Error('Güncelleme dosyası bulunamadı.');
   if (!isTrustedReleaseAssetUrl(asset.browser_download_url)) throw new Error('Güncelleme adresi doğrulanamadı.');
-  const digest = typeof asset.digest === 'string' && asset.digest.startsWith('sha256:') ? asset.digest.slice(7).toLowerCase() : '';
-  return { url: asset.browser_download_url, size: Number(asset.size) || 0, digest };
+  const rawDigest = typeof asset.digest === 'string' ? asset.digest.trim().toLowerCase() : '';
+  if (!/^sha256:[a-f0-9]{64}$/.test(rawDigest)) throw new Error('Güncelleme dosyasının güvenlik özeti doğrulanamadı.');
+  return { url: asset.browser_download_url, size: Number(asset.size) || 0, digest: rawDigest.slice(7) };
 }
 
 function sendUpdateEvent(sender, payload) {
@@ -190,11 +192,20 @@ async function downloadAndInstallUpdate(sender) {
       headers: { 'User-Agent': `xMenu/${currentAppVersion()}`, Accept: 'application/octet-stream' },
     });
     if (!response.ok || !response.body) throw new Error(`Güncelleme indirilemedi (${response.status}).`);
+    try {
+      const finalUrl = new URL(response.url || url);
+      const trustedHost = finalUrl.protocol === 'https:'
+        && TRUSTED_DOWNLOAD_SUFFIXES.some((suffix) => finalUrl.hostname === suffix || finalUrl.hostname.endsWith(`.${suffix}`));
+      if (!trustedHost) throw new Error('Güncelleme adresi doğrulanamadı.');
+    } catch (error) {
+      if (error?.message === 'Güncelleme adresi doğrulanamadı.') throw error;
+      throw new Error('Güncelleme adresi doğrulanamadı.');
+    }
 
     const total = Number(response.headers.get('content-length')) || size || 0;
     const handle = await fsp.open(targetPath, 'w');
     const reader = response.body.getReader();
-    const hasher = digest ? crypto.createHash('sha256') : null;
+    const hasher = crypto.createHash('sha256');
     let received = 0;
     let lastReport = 0;
     try {
@@ -203,7 +214,7 @@ async function downloadAndInstallUpdate(sender) {
         if (done) break;
         if (value && value.byteLength) {
           await handle.write(value);
-          hasher?.update(value);
+          hasher.update(value);
           received += value.byteLength;
           const now = Date.now();
           if (now - lastReport > 120 || (total && received >= total)) {
@@ -222,12 +233,12 @@ async function downloadAndInstallUpdate(sender) {
       await handle.close();
     }
 
-    if (total && received !== total) {
+    if ((total && received !== total) || (size > 0 && received !== size)) {
       await fsp.rm(targetPath, { force: true });
       throw new Error('İndirme tamamlanmadı, lütfen tekrar deneyin.');
     }
 
-    if (hasher && hasher.digest('hex') !== digest) {
+    if (hasher.digest('hex') !== digest) {
       await fsp.rm(targetPath, { force: true });
       throw new Error('Güncelleme dosyası doğrulanamadı, lütfen tekrar deneyin.');
     }

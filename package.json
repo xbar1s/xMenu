@@ -1,7 +1,7 @@
 {
   "name": "xmenu",
   "private": true,
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "xMenu Windows masaüstü mod kataloğu ve performans uygulaması",
   "author": "xbar1s",
   "main": "electron/main.js",
@@ -38,6 +38,14 @@
       "electron/**",
       "package.json"
     ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "extraResources": [
       {
         "from": "build/icon.ico",

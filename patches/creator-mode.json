@@ -58,6 +58,7 @@
       "install": {
         "url": "https://github.com/xbar1s/xMenu/releases/download/patch-assets-v1/larp-fps.zip",
         "file": "larp-fps.zip",
+        "sha256": "c15b03b1b51de744358060653f2fed7e8d795e9569c941bdd79d1a54e6979675",
         "target": "select",
         "label": "Larp FPS paketi"
       }
@@ -80,6 +81,7 @@
       "install": {
         "url": "https://github.com/xbar1s/xMenu/releases/download/patch-assets-v1/save-100.zip",
         "file": "save-100.zip",
+        "sha256": "9c8f4c1cdb45f7d3a477fc52f7953ed4730c51cbeaeb299a33c4733cba028e59",
         "target": "select",
         "label": "Save %100 paketi"
       }
@@ -102,6 +104,7 @@
       "install": {
         "url": "https://github.com/xbar1s/xMenu/releases/download/patch-assets-v1/tr-yama.zip",
         "file": "tr-yama.zip",
+        "sha256": "f88357f45d4bd6c4c607b6707e475ff785c2a4d6fe5471e6950c51ba2324aa93",
         "target": "select",
         "label": "Türkçe yama paketi"
       }

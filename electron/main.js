@@ -288,15 +288,15 @@ ipcMain.handle('launch-xmenu-cmd', () => {
 
 ipcMain.handle('fetch-portwatch', (_event, url) => fetchPortWatch(url));
 ipcMain.handle('get-version', () => currentAppVersion());
-ipcMain.handle('get-machine-name', () => {
+ipcMain.handle('get-user-name', () => {
   try {
-    const host = String(os.hostname() || '').trim();
-    if (host) return host;
+    const user = String(os.userInfo().username || '').trim();
+    if (user) return user;
   } catch {
     /* ignore */
   }
   try {
-    return String(process.env.COMPUTERNAME || '').trim();
+    return String(process.env.USERNAME || '').trim();
   } catch {
     return '';
   }

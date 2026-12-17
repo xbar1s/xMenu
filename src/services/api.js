@@ -19,15 +19,15 @@ export async function getAppVersion() {
   return bridge?.getVersion ? bridge.getVersion() : 'web-preview';
 }
 
-export async function getMachineName() {
+export async function getUserName() {
   const bridge = getDesktopApi();
-  if (!bridge?.getMachineName) {
-    const previewName = window.__XMENU_DEV_MACHINE_NAME__;
+  if (!bridge?.getUserName) {
+    const previewName = window.__XMENU_DEV_USER_NAME__;
     return typeof previewName === 'string' ? previewName.trim() : '';
   }
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const value = String((await bridge.getMachineName()) || '').trim();
+      const value = String((await bridge.getUserName()) || '').trim();
       if (value) return value;
     } catch {
       /* tekrar dene */

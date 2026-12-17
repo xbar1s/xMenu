@@ -4,7 +4,7 @@ import { Icon } from './components/Icon';
 import { PortAvatarImg } from './components/PortAvatar';
 import { StatusDot } from './components/StatusDot';
 import { CreatorModePage, FpsEstimatorPage, HatalarPage, InstalledModsPage, ModCatalogPage, PortTrackerPage } from './pages/PortWatchPages';
-import { checkForUpdate, downloadUpdate, getAppVersion, getMachineName, onUpdateProgress, openExternal } from './services/api';
+import { checkForUpdate, downloadUpdate, getAppVersion, getUserName, onUpdateProgress, openExternal } from './services/api';
 import { portWatchApi } from './services/portwatch';
 import './styles.css';
 
@@ -536,7 +536,7 @@ function UpdateTile({ onVersion }) {
 
 const LIVE_REFRESH_MS = 5 * 60_000;
 
-function Dashboard({ onNavigate, machineName }) {
+function Dashboard({ onNavigate, userName }) {
   const [ports, setPorts] = useState([]);
   const [meta, setMeta] = useState(null);
   const [events, setEvents] = useState([]);
@@ -597,7 +597,7 @@ function Dashboard({ onNavigate, machineName }) {
       <section className="hero-row">
         <div>
           <p className="eyebrow">{todayLabel}</p>
-          <h1>Hoş geldin, <span>{machineName || 'xMenu'}</span></h1>
+          <h1>Hoş geldin, <span>{userName || 'xMenu'}</span></h1>
           <p className="hero-copy">Canlı port ilerlemeleri, performans değişimleri ve bellek kazanımları tek ekranda.</p>
         </div>
       </section>
@@ -623,14 +623,14 @@ function App() {
   const [showMobileNav, setShowMobileNav] = useState(false);
   const [externalMessage, setExternalMessage] = useState('');
   const [appVersion, setAppVersion] = useState('');
-  const [machineName, setMachineName] = useState('');
+  const [userName, setUserName] = useState('');
 
   useEffect(() => {
     getAppVersion()
       .then((value) => setAppVersion(value === 'web-preview' ? '' : value))
       .catch(() => {});
-    getMachineName()
-      .then((value) => setMachineName(value.trim()))
+    getUserName()
+      .then((value) => setUserName(value.trim()))
       .catch(() => {});
   }, []);
 
@@ -677,7 +677,7 @@ function App() {
           <div className="breadcrumb"><b>{activePage}</b></div>
         </header>
         <div className="page-content">
-          {activePage === 'Genel Bakış' ? <Dashboard onNavigate={navigate} machineName={machineName} /> :
+          {activePage === 'Genel Bakış' ? <Dashboard onNavigate={navigate} userName={userName} /> :
             activePage === 'Mod Kataloğu' ? <ModCatalogPage /> :
             activePage === 'Port Takibi' ? <PortTrackerPage onOpenEstimate={(port) => navigate('FPS Tahmini', { estimatePort: port })} /> :
             activePage === 'FPS Tahmini' ? <FpsEstimatorPage focusedPort={focusedEstimatePort} onClearFocus={() => setFocusedEstimatePort(null)} onNavigate={navigate} /> :

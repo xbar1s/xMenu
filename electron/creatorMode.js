@@ -4,10 +4,14 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const unrar = require('node-unrar-js');
 
 const MANIFEST_URL = 'https://raw.githubusercontent.com/xbar1s/xMenu/main/patches/creator-mode.json';
 const MANIFEST_TIMEOUT_MS = 15000;
 const POWERSHELL_TIMEOUT_MS = 90000;
+const BROWSER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
+const DRIVE_HOSTS = ['drive.google.com', 'drive.usercontent.google.com'];
+const TRUSTED_DOWNLOAD_SUFFIXES = ['googleusercontent.com'];
 const DEFAULT_PROCESS_PATTERNS = ['larp', 'clancy', 'vodka', 'minixs', 'mothercore', 'gta6', 'gta vi', 'fivem'];
 
 function cachePath() {
@@ -87,7 +91,9 @@ function normalizeInstall(raw) {
   const target = raw.target === 'path' ? 'path' : 'select';
   const targetPath = target === 'path' ? sanitizeName(raw.path) : '';
   if (target === 'path' && !targetPath) return null;
-  return { url, file, sha256: normalizeSha256(raw.sha256), target, path: targetPath, label: sanitizeName(raw.label) || null };
+  const stripRoot = sanitizeName(raw.stripRoot);
+  const safeStripRoot = stripRoot && !/[\\/]/.test(stripRoot) && stripRoot !== '.' && stripRoot !== '..' ? stripRoot : '';
+  return { url, file, sha256: normalizeSha256(raw.sha256), target, path: targetPath, stripRoot: safeStripRoot, label: sanitizeName(raw.label) || null };
 }
 
 function normalizePatch(raw) {
@@ -515,6 +521,124 @@ function pruneEmptyDirs(targetRoot, rel) {
   }
 }
 
+function parseDriveId(value) {
+  const url = sanitizeName(value);
+  if (!url) return '';
+  const patterns = [
+    /\/file\/d\/([^/?#]+)/i,
+    /[?&]id=([^&#]+)/i,
+    /\/d\/([^/?#]+)/i,
+  ];
+  for (const pattern of patterns) {
+    const match = url.match(pattern);
+    if (match?.[1]) return decodeURIComponent(match[1]);
+  }
+  return '';
+}
+
+function isTrustedDriveHost(hostname) {
+  return DRIVE_HOSTS.includes(hostname)
+    || TRUSTED_DOWNLOAD_SUFFIXES.some((suffix) => hostname === suffix || hostname.endsWith(`.${suffix}`));
+}
+
+function cookieHeader(response) {
+  const values = typeof response.headers.getSetCookie === 'function'
+    ? response.headers.getSetCookie()
+    : (response.headers.get('set-cookie') ? [response.headers.get('set-cookie')] : []);
+  return values.map((value) => String(value).split(';')[0]).filter(Boolean).join('; ');
+}
+
+function parseDriveConfirmUrl(html, fileId) {
+  const forms = [...String(html).matchAll(/<form[^>]*action="([^"]+)"[^>]*>([\s\S]*?)<\/form>/gi)];
+  for (const [, action, inner] of forms) {
+    try {
+      const target = new URL(String(action).replace(/&amp;/g, '&'));
+      for (const match of String(inner).matchAll(/<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*>/gi)) {
+        target.searchParams.set(match[1], match[2].replace(/&amp;/g, '&'));
+      }
+      if (!target.searchParams.has('id')) target.searchParams.set('id', fileId);
+      if (!target.searchParams.has('export')) target.searchParams.set('export', 'download');
+      if (!target.searchParams.has('confirm')) target.searchParams.set('confirm', 't');
+      return target.toString();
+    } catch {
+      /* try the next form */
+    }
+  }
+  const token = String(html).match(/confirm=([0-9A-Za-z_-]+)/)?.[1];
+  return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=${encodeURIComponent(token || 't')}`;
+}
+
+async function fetchInstallResponse(install) {
+  const driveId = parseDriveId(install.url);
+  if (!driveId) {
+    const response = await fetch(install.url, { headers: { 'User-Agent': 'xMenu-creator-mode' } });
+    if (!response.ok) throw new Error(`Yama paketi indirilemedi (HTTP ${response.status}).`);
+    return response;
+  }
+
+  const directUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(driveId)}`;
+  let response = await fetch(directUrl, {
+    redirect: 'follow',
+    headers: { 'User-Agent': BROWSER_USER_AGENT, Accept: '*/*' },
+  });
+  let cookies = cookieHeader(response);
+  const type = String(response.headers.get('content-type') || '').toLowerCase();
+  if (type.includes('text/html')) {
+    const html = await response.text();
+    const nextUrl = parseDriveConfirmUrl(html, driveId);
+    response = await fetch(nextUrl, {
+      redirect: 'follow',
+      headers: {
+        'User-Agent': BROWSER_USER_AGENT,
+        Accept: '*/*',
+        ...(cookies ? { Cookie: cookies } : {}),
+      },
+    });
+    cookies = cookieHeader(response) || cookies;
+    const nextType = String(response.headers.get('content-type') || '').toLowerCase();
+    if (nextType.includes('text/html')) {
+      throw new Error('Google Drive yama dosyası indirilemedi. Bağlantının herkese açık olduğundan emin ol.');
+    }
+  }
+
+  const finalUrl = new URL(response.url || directUrl);
+  if (finalUrl.protocol !== 'https:' || !isTrustedDriveHost(finalUrl.hostname)) {
+    throw new Error('Google Drive indirme adresi doğrulanamadı.');
+  }
+  if (!response.ok) throw new Error(`Yama paketi indirilemedi (HTTP ${response.status}).`);
+  return response;
+}
+
+function archiveKind(buffer) {
+  if (buffer.length >= 6 && buffer.subarray(0, 6).toString('hex') === '526172211a07') return 'rar';
+  if (buffer.length >= 4 && ['504b0304', '504b0506'].includes(buffer.subarray(0, 4).toString('hex'))) return 'zip';
+  return '';
+}
+
+function safeArchivePath(name) {
+  const value = String(name || '').replace(/\\/g, '/');
+  if (!value || value.startsWith('/') || /^[A-Za-z]:/.test(value)) {
+    throw new Error('Paket güvenli olmayan bir yol içeriyor.');
+  }
+  const parts = value.split('/').filter((part) => part && part !== '.');
+  if (!parts.length || parts.some((part) => part === '..')) {
+    throw new Error('Paket güvenli olmayan bir yol içeriyor.');
+  }
+  return parts.join(path.sep);
+}
+
+async function extractRar(archivePath, destination) {
+  const extractor = await unrar.createExtractorFromFile({
+    filepath: archivePath,
+    targetPath: destination,
+    filenameTransform: safeArchivePath,
+  });
+  const extracted = extractor.extract();
+  for (const item of extracted.files) {
+    if (item.fileHeader?.flags?.directory) continue;
+  }
+}
+
 const EXPAND_SCRIPT = (zipPath, destination) => `
 $ErrorActionPreference = 'Stop'
 Expand-Archive -LiteralPath ${quotePs(zipPath)} -DestinationPath ${quotePs(destination)} -Force
@@ -523,22 +647,36 @@ Expand-Archive -LiteralPath ${quotePs(zipPath)} -DestinationPath ${quotePs(desti
 async function installPayload(patch, targetDir) {
   const directory = downloadsDir();
   fs.mkdirSync(directory, { recursive: true });
-  const zipPath = path.join(directory, patch.install.file);
-  const response = await fetch(patch.install.url, { headers: { 'User-Agent': 'xMenu-creator-mode' } });
-  if (!response.ok) throw new Error(`Yama paketi indirilemedi (HTTP ${response.status}).`);
+  const archivePath = path.join(directory, patch.install.file);
+  const response = await fetchInstallResponse(patch.install);
   const buffer = Buffer.from(await response.arrayBuffer());
   if (!patch.install.sha256) throw new Error('Yama paketi için güvenlik özeti eksik; manifest güncellenemedi.');
   if (sha256Hex(buffer) !== patch.install.sha256) {
     throw new Error('Yama paketi bütünlük doğrulamasından geçemedi (SHA-256 uyuşmuyor).');
   }
-  fs.writeFileSync(zipPath, buffer);
+  const kind = archiveKind(buffer);
+  if (!kind) throw new Error('Yama paketi geçerli bir RAR veya ZIP arşivi değil.');
+  fs.writeFileSync(archivePath, buffer);
 
   const extractDir = path.join(directory, `extract-${patch.id}-${Date.now()}`);
   fs.mkdirSync(extractDir, { recursive: true });
   try {
-    const expanded = await runPowerShell(EXPAND_SCRIPT(zipPath, extractDir), 180000);
-    if (expanded.code !== 0) throw new Error(`Paket açılamadı: ${String(expanded.stderr || '').trim() || expanded.code}`);
-    const files = walkFiles(extractDir);
+    if (kind === 'rar') {
+      await extractRar(archivePath, extractDir);
+    } else {
+      const expanded = await runPowerShell(EXPAND_SCRIPT(archivePath, extractDir), 180000);
+      if (expanded.code !== 0) throw new Error(`Paket açılamadı: ${String(expanded.stderr || '').trim() || expanded.code}`);
+    }
+
+    let sourceRoot = extractDir;
+    if (patch.install.stripRoot) {
+      const stripped = path.resolve(extractDir, patch.install.stripRoot);
+      if (isInside(extractDir, stripped) && fs.existsSync(stripped) && fs.statSync(stripped).isDirectory()) {
+        sourceRoot = stripped;
+      }
+    }
+
+    const files = walkFiles(sourceRoot);
     if (!files.length) throw new Error('Yama paketi boş görünüyor.');
 
     const targetRoot = path.resolve(targetDir);
@@ -549,7 +687,7 @@ async function installPayload(patch, targetDir) {
 
     try {
       for (const rel of files) {
-        const source = path.join(extractDir, rel);
+        const source = path.join(sourceRoot, rel);
         const destination = path.resolve(targetRoot, rel);
         if (!isInside(targetRoot, destination)) throw new Error('Paket, seçilen klasörün dışına yazmaya çalışıyor.');
         fs.mkdirSync(path.dirname(destination), { recursive: true });
@@ -578,7 +716,7 @@ async function installPayload(patch, targetDir) {
     return { targetDir: targetRoot, fileCount: files.length, added: added.length, overwritten: overwritten.length };
   } finally {
     try { fs.rmSync(extractDir, { recursive: true, force: true }); } catch { /* ignore */ }
-    try { fs.unlinkSync(zipPath); } catch { /* ignore */ }
+    try { fs.unlinkSync(archivePath); } catch { /* ignore */ }
     try {
       if (fs.existsSync(directory) && fs.readdirSync(directory).length === 0) fs.rmdirSync(directory);
     } catch { /* ignore */ }

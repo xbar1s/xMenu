@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated": "2026-12-16",
+  "updated": "2026-12-18",
   "patches": [
     {
       "id": "doku-akisi-shader-cache",
@@ -56,10 +56,11 @@
         "options.ini"
       ],
       "install": {
-        "url": "https://github.com/xbar1s/xMenu/releases/download/patch-assets-v1/larp-fps.zip",
-        "file": "larp-fps.zip",
-        "sha256": "c15b03b1b51de744358060653f2fed7e8d795e9569c941bdd79d1a54e6979675",
+        "url": "https://drive.google.com/file/d/1kuPn1re7qmXo36znwIJoI8NuY1dgv10u/view?usp=sharing",
+        "file": "larp-fps.rar",
+        "sha256": "2da6028c0804c08003348f610915d9aa2c25e1b978daf85046bdba1522fad216",
         "target": "select",
+        "stripRoot": "Larp",
         "label": "Larp FPS paketi"
       }
     },
@@ -79,9 +80,9 @@
         "%USERPROFILE%\\Gta6\\Larp\\data"
       ],
       "install": {
-        "url": "https://github.com/xbar1s/xMenu/releases/download/patch-assets-v1/save-100.zip",
-        "file": "save-100.zip",
-        "sha256": "9c8f4c1cdb45f7d3a477fc52f7953ed4730c51cbeaeb299a33c4733cba028e59",
+        "url": "https://drive.google.com/file/d/1OwpzZp7Xocc6CsxlxpeiyDeeDEbeZ31u/view?usp=sharing",
+        "file": "save-100.rar",
+        "sha256": "6304b406eece2ea1511f9be4c99747c1416e00cd4fceae64830ef5be66f48de7",
         "target": "select",
         "label": "Save %100 paketi"
       }
@@ -102,9 +103,9 @@
         "%USERPROFILE%\\Gta6\\Larp\\mods"
       ],
       "install": {
-        "url": "https://github.com/xbar1s/xMenu/releases/download/patch-assets-v1/tr-yama.zip",
+        "url": "https://drive.google.com/file/d/11PfaDVG6rA9Cid9bnlEvl8FKg5KTp4rt/view?usp=sharing",
         "file": "tr-yama.zip",
-        "sha256": "f88357f45d4bd6c4c607b6707e475ff785c2a4d6fe5471e6950c51ba2324aa93",
+        "sha256": "9b645c2f6634a0e7833ec6e8c6b43323d2d343c06bb5be8e6ec65a5de3394fbe",
         "target": "select",
         "label": "Türkçe yama paketi"
       }

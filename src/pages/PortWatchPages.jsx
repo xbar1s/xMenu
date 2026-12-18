@@ -1588,45 +1588,6 @@ export function CreatorModePage() {
   const [menuId, setMenuId] = useState('');
   const [detailsId, setDetailsId] = useState('');
   const [notice, setNotice] = useState(null);
-  const [qbitCopied, setQbitCopied] = useState(false);
-  const qbitInputRef = useRef(null);
-
-  useEffect(() => {
-    if (!qbitCopied) return undefined;
-    const timer = setTimeout(() => setQbitCopied(false), 2400);
-    return () => clearTimeout(timer);
-  }, [qbitCopied]);
-
-  const copyQbitAddress = async () => {
-    try {
-      if (await copyText(QBIT_MAGNET_URI)) {
-        setQbitCopied(true);
-        return;
-      }
-    } catch {
-      /* fall back to selection copy */
-    }
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(QBIT_MAGNET_URI);
-        setQbitCopied(true);
-        return;
-      }
-    } catch {
-      /* fall back to selection copy */
-    }
-    try {
-      const input = qbitInputRef.current;
-      input?.focus();
-      input?.select();
-      input?.setSelectionRange(0, QBIT_MAGNET_URI.length);
-      const ok = document.execCommand('copy');
-      setQbitCopied(ok);
-      if (!ok) setNotice({ tone: 'error', title: 'Adres kopyalanamadı', text: 'Adresi seçip Ctrl+C ile kopyalayabilirsin.' });
-    } catch {
-      setNotice({ tone: 'error', title: 'Adres kopyalanamadı', text: 'Adresi seçip Ctrl+C ile kopyalayabilirsin.' });
-    }
-  };
 
   const load = async (force = false) => {
     try {
@@ -1732,27 +1693,6 @@ export function CreatorModePage() {
 
       <SecurityTicker label="BİLGİLENDİRME" items={CREATOR_TICKER_ITEMS} duration={34} />
 
-      <div className="qbit-card">
-        <span className="qbit-card-icon"><Icon name="download" size={18} /></span>
-        <div className="qbit-card-main">
-          <b>qBittorrent Adresi</b>
-          <p>Oyunu indirmek için bu adresi kopyalayıp qBittorrent içine ekle.</p>
-          <input
-            ref={qbitInputRef}
-            className="qbit-input"
-            type="text"
-            readOnly
-            value={QBIT_MAGNET_URI}
-            aria-label="qBittorrent adresi"
-            onFocus={(event) => event.target.select()}
-            onClick={(event) => event.target.select()}
-          />
-        </div>
-        <button type="button" className={`qbit-copy ${qbitCopied ? 'is-copied' : ''}`} onClick={copyQbitAddress}>
-          <Icon name={qbitCopied ? 'check' : 'copy'} size={15} /> {qbitCopied ? 'Kopyalandı' : 'Kopyala'}
-        </button>
-      </div>
-
       <div className="creator-meta">
         <span><StatusDot color={error ? 'orange' : 'green'} /> {installedCount} / {patches.length} yama yüklü</span>
         <span>{meta.source === 'github' ? "GitHub'dan alındı" : meta.source === 'cache' ? 'Önbellekteki liste' : 'Liste'}{meta.updated ? ` · ${meta.updated}` : ''}</span>
@@ -1845,7 +1785,46 @@ export function FilesPage() {
   const [activeId, setActiveId] = useState('');
   const [progress, setProgress] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [qbitCopied, setQbitCopied] = useState(false);
   const activeIdRef = useRef('');
+  const qbitInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!qbitCopied) return undefined;
+    const timer = setTimeout(() => setQbitCopied(false), 2400);
+    return () => clearTimeout(timer);
+  }, [qbitCopied]);
+
+  const copyQbitAddress = async () => {
+    try {
+      if (await copyText(QBIT_MAGNET_URI)) {
+        setQbitCopied(true);
+        return;
+      }
+    } catch {
+      /* fall back to selection copy */
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(QBIT_MAGNET_URI);
+        setQbitCopied(true);
+        return;
+      }
+    } catch {
+      /* fall back to selection copy */
+    }
+    try {
+      const input = qbitInputRef.current;
+      input?.focus();
+      input?.select();
+      input?.setSelectionRange(0, QBIT_MAGNET_URI.length);
+      const ok = document.execCommand('copy');
+      setQbitCopied(ok);
+      if (!ok) setNotice({ tone: 'error', title: 'Adres kopyalanamadı', text: 'Adresi seçip Ctrl+C ile kopyalayabilirsin.' });
+    } catch {
+      setNotice({ tone: 'error', title: 'Adres kopyalanamadı', text: 'Adresi seçip Ctrl+C ile kopyalayabilirsin.' });
+    }
+  };
 
   const load = async (force = false) => {
     try {
@@ -1921,6 +1900,27 @@ export function FilesPage() {
       )}
 
       <SecurityTicker label="BİLGİLENDİRME" items={FILES_TICKER_ITEMS} duration={32} />
+
+      <div className="qbit-card">
+        <span className="qbit-card-icon"><Icon name="download" size={18} /></span>
+        <div className="qbit-card-main">
+          <b>qBittorrent Adresi</b>
+          <p>Oyunu indirmek için bu adresi kopyalayıp qBittorrent içine ekle.</p>
+          <input
+            ref={qbitInputRef}
+            className="qbit-input"
+            type="text"
+            readOnly
+            value={QBIT_MAGNET_URI}
+            aria-label="qBittorrent adresi"
+            onFocus={(event) => event.target.select()}
+            onClick={(event) => event.target.select()}
+          />
+        </div>
+        <button type="button" className={`qbit-copy ${qbitCopied ? 'is-copied' : ''}`} onClick={copyQbitAddress}>
+          <Icon name={qbitCopied ? 'check' : 'copy'} size={15} /> {qbitCopied ? 'Kopyalandı' : 'Kopyala'}
+        </button>
+      </div>
 
       <DataState loading={loading} error={error} empty={false}>
         <div className="creator-list">

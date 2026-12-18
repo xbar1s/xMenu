@@ -235,6 +235,7 @@ export function ModCatalogPage() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [selectedMod, setSelectedMod] = useState(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
   const categories = ['Tümü', 'Başlatıcılar', 'Mod Menüsü', 'Multiplayer', 'Script Hook', 'Graphics', 'Fixes', 'Fun', 'Other'];
   const portOptions = useMemo(() => [...new Set(mods.flatMap((mod) => mod.works.map((item) => item.name ?? item.build).filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'tr')), [mods]);
   useEffect(() => {
@@ -242,6 +243,17 @@ export function ModCatalogPage() {
     portWatchApi.getMods().then((items) => { if (active) setMods(items); }).catch((reason) => { if (active) setError(reason.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    const scroller = document.querySelector('.page-content');
+    if (!scroller) return undefined;
+    const onScroll = () => setShowScrollTop(scroller.scrollTop > 280);
+    onScroll();
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+  }, []);
+  const scrollToTop = () => {
+    document.querySelector('.page-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const filtered = useMemo(() => mods.filter((mod) => {
     const text = `${mod.name} ${mod.summary} ${mod.repo}`.toLocaleLowerCase('tr');
     const worksOnPort = portFilter === 'Tümü' || mod.works.some((item) => (item.name ?? item.build) === portFilter);
@@ -277,6 +289,16 @@ export function ModCatalogPage() {
         </div>
       </DataState>
       {message && <div className="inline-message"><StatusDot color="orange" /> {message}</div>}
+      <button
+        type="button"
+        className={`scroll-top-button ${showScrollTop ? 'is-visible' : ''}`}
+        aria-label="Yukarı çık"
+        title="Yukarı çık"
+        tabIndex={showScrollTop ? 0 : -1}
+        onClick={scrollToTop}
+      >
+        <Icon name="arrowUp" size={18} />
+      </button>
       {selectedMod && (
         <div className="modal-backdrop" onMouseDown={() => setSelectedMod(null)}>
           <section className="mod-modal panel-glow" role="dialog" aria-modal="true" aria-labelledby="mod-modal-title" onMouseDown={(event) => event.stopPropagation()}>

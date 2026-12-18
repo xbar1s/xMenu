@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "updated": "2026-12-18",
+  "files": [
+    {
+      "id": "xmenu-scarlet",
+      "title": "xMenu Scarlet",
+      "description": "xMenu Scarlet paketi. İndir'e bastığında Google Drive üzerinden otomatik indirilir, ardından oyun klasörünü seçince arşivdeki dosyalar seçtiğin klasöre çıkarılır.",
+      "category": "Araç",
+      "version": "1.0",
+      "fileName": "xMenu_scarlet.rar",
+      "driveUrl": "https://drive.google.com/file/d/1dAOleUugjdN9LZoz9deVqPoUo2lK208F/view",
+      "size": 44725727,
+      "sha256": "f338cdd457c72d2150f6f395006be17f3f9ec7e41a93fd82bdeae3abb64afbe3",
+      "archive": "rar"
+    }
+  ]
+}

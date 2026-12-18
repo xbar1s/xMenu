@@ -57,7 +57,7 @@ export function onUpdateProgress(callback) {
 
 export async function getCreatorPatches(options = {}) {
   const bridge = getDesktopApi();
-  if (!bridge?.getCreatorPatches) throw new Error('Yaratıcı modu yalnızca masaüstü uygulamasında kullanılabilir.');
+  if (!bridge?.getCreatorPatches) throw new Error('xMod Özel yalnızca masaüstü uygulamasında kullanılabilir.');
   return bridge.getCreatorPatches(options);
 }
 
@@ -77,5 +77,29 @@ export async function revertCreatorPatch(id) {
   const bridge = getDesktopApi();
   if (!bridge?.revertCreatorPatch) throw new Error('Yama kaldırma yalnızca masaüstü uygulamasında kullanılabilir.');
   return bridge.revertCreatorPatch(id);
+}
+
+export async function copyText(value) {
+  const bridge = getDesktopApi();
+  if (!bridge?.copyText) return false;
+  return bridge.copyText(String(value || ''));
+}
+
+export async function getFiles(options = {}) {
+  const bridge = getDesktopApi();
+  if (!bridge?.getFiles) throw new Error('Dosyalar yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.getFiles(options);
+}
+
+export async function installFile(id) {
+  const bridge = getDesktopApi();
+  if (!bridge?.installFile) throw new Error('Dosya indirme yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.installFile(id);
+}
+
+export function onFilesProgress(callback) {
+  const bridge = getDesktopApi();
+  if (!bridge?.onFilesProgress) return () => {};
+  return bridge.onFilesProgress(callback);
 }
 

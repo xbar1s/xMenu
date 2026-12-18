@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, session, clipboard } = require('electron');
 const { spawn } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
@@ -7,6 +7,7 @@ const { pathToFileURL } = require('node:url');
 const DiscordRPC = require('discord-rpc');
 const { checkForUpdate, currentAppVersion, downloadAndInstallUpdate } = require('./updater');
 const { getCreatorPatches, applyCreatorPatch, revertCreatorPatch } = require('./creatorMode');
+const { getFiles, installFile } = require('./files');
 
 const PORTWATCH_ORIGIN = 'https://portwatch-vi.xyz';
 const GITHUB_RELEASE_ORIGIN = 'https://github.com';
@@ -343,6 +344,33 @@ ipcMain.handle('creator-mode:pick-folder', async (event, options) => {
   });
   if (result.canceled || !result.filePaths.length) return '';
   return result.filePaths[0];
+});
+ipcMain.handle('files:list', (_event, options) => getFiles({ force: Boolean(options?.force) }));
+ipcMain.handle('copy-text', async (_event, value) => {
+  const text = String(value || '').slice(0, 4096);
+  if (!text) return false;
+  await clipboard.writeText(text);
+  return true;
+});
+ipcMain.handle('files:install', async (event, id) => {
+  const fileId = String(id || '');
+  const window = BrowserWindow.fromWebContents(event.sender);
+  return installFile(fileId, {
+    chooseFolder: async (file) => {
+      const result = await dialog.showOpenDialog(window || mainWindow, {
+        title: `${file.title} için oyun klasörünü seç`,
+        buttonLabel: 'Bu klasöre çıkar',
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      if (result.canceled || !result.filePaths.length) return '';
+      return result.filePaths[0];
+    },
+    onProgress: (payload) => {
+      if (event.sender && !event.sender.isDestroyed()) {
+        event.sender.send('files:progress', { id: fileId, ...payload });
+      }
+    },
+  });
 });
 
 app.whenReady().then(() => {

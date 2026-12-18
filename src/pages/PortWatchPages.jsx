@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon';
 import { PortAvatarImg } from '../components/PortAvatar';
 import { StatusDot } from '../components/StatusDot';
 import { Markdown } from '../components/Markdown';
-import { applyCreatorPatch, getCreatorPatches, launchInstaller, openExternal, pickCreatorFolder, revertCreatorPatch } from '../services/api';
+import { applyCreatorPatch, copyText, getCreatorPatches, getFiles, installFile, launchInstaller, onFilesProgress, openExternal, pickCreatorFolder, revertCreatorPatch } from '../services/api';
 import hatalarMarkdown from '../content/hatalar.md?raw';
 import { portWatchApi } from '../services/portwatch';
 
@@ -143,6 +143,15 @@ const CREATOR_TICKER_ITEMS = [
   'İndirilen yardımcı dosyalar geçici klasörde tutulur, iş bitince otomatik silinir.',
   '··· menüsündeki Kaldır ile yapılan değişiklikler geri alınır.',
 ];
+
+const FILES_TICKER_ITEMS = [
+  'Dosyalar Google Drive üzerinden doğrudan uygulama içinde indirilir; tarayıcı açman gerekmez.',
+  'İndirme başladıktan sonra oyun klasörünü seçmen istenir; arşivdeki dosyalar seçtiğin klasöre çıkarılır.',
+  'İndirilen arşivler geçici klasörde tutulur ve çıkarma işlemi bitince otomatik silinir.',
+  'Yeni dosyalar ve Google Drive bağlantıları GitHub üzerindeki dosya listesi güncellenerek eklenir.',
+];
+
+const QBIT_MAGNET_URI = 'magnet:?xt=urn:btih:465d6a0eac381e68ca77115f44f19f0c968b9590';
 
 const HATALAR_TICKER_ITEMS = [
   'Yamalar oyun dosyalarını değiştirir; değiştirilen her dosyanın yedeği otomatik alınır ve "Kaldır" ile geri yüklenir.',
@@ -1579,6 +1588,45 @@ export function CreatorModePage() {
   const [menuId, setMenuId] = useState('');
   const [detailsId, setDetailsId] = useState('');
   const [notice, setNotice] = useState(null);
+  const [qbitCopied, setQbitCopied] = useState(false);
+  const qbitInputRef = useRef(null);
+
+  useEffect(() => {
+    if (!qbitCopied) return undefined;
+    const timer = setTimeout(() => setQbitCopied(false), 2400);
+    return () => clearTimeout(timer);
+  }, [qbitCopied]);
+
+  const copyQbitAddress = async () => {
+    try {
+      if (await copyText(QBIT_MAGNET_URI)) {
+        setQbitCopied(true);
+        return;
+      }
+    } catch {
+      /* fall back to selection copy */
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(QBIT_MAGNET_URI);
+        setQbitCopied(true);
+        return;
+      }
+    } catch {
+      /* fall back to selection copy */
+    }
+    try {
+      const input = qbitInputRef.current;
+      input?.focus();
+      input?.select();
+      input?.setSelectionRange(0, QBIT_MAGNET_URI.length);
+      const ok = document.execCommand('copy');
+      setQbitCopied(ok);
+      if (!ok) setNotice({ tone: 'error', title: 'Adres kopyalanamadı', text: 'Adresi seçip Ctrl+C ile kopyalayabilirsin.' });
+    } catch {
+      setNotice({ tone: 'error', title: 'Adres kopyalanamadı', text: 'Adresi seçip Ctrl+C ile kopyalayabilirsin.' });
+    }
+  };
 
   const load = async (force = false) => {
     try {
@@ -1665,7 +1713,7 @@ export function CreatorModePage() {
     <section className="data-page creator-page">
       <PageHeader
         eyebrow="Yerel performans yamaları"
-        title="Yaratıcı Modu"
+        title="xMod Özel"
         description="Portların doku akışı, shader önbelleği ve takılma sorunları için hazırlanmış yamalar. Liste GitHub'dan çekilir, yama tek tıkla uygulanır."
         action="Listeyi yenile"
         onAction={() => load(true)}
@@ -1683,6 +1731,27 @@ export function CreatorModePage() {
       )}
 
       <SecurityTicker label="BİLGİLENDİRME" items={CREATOR_TICKER_ITEMS} duration={34} />
+
+      <div className="qbit-card">
+        <span className="qbit-card-icon"><Icon name="download" size={18} /></span>
+        <div className="qbit-card-main">
+          <b>qBittorrent Adresi</b>
+          <p>Oyunu indirmek için bu adresi kopyalayıp qBittorrent içine ekle.</p>
+          <input
+            ref={qbitInputRef}
+            className="qbit-input"
+            type="text"
+            readOnly
+            value={QBIT_MAGNET_URI}
+            aria-label="qBittorrent adresi"
+            onFocus={(event) => event.target.select()}
+            onClick={(event) => event.target.select()}
+          />
+        </div>
+        <button type="button" className={`qbit-copy ${qbitCopied ? 'is-copied' : ''}`} onClick={copyQbitAddress}>
+          <Icon name={qbitCopied ? 'check' : 'copy'} size={15} /> {qbitCopied ? 'Kopyalandı' : 'Kopyala'}
+        </button>
+      </div>
 
       <div className="creator-meta">
         <span><StatusDot color={error ? 'orange' : 'green'} /> {installedCount} / {patches.length} yama yüklü</span>
@@ -1717,4 +1786,165 @@ export function CreatorModePage() {
     </section>
   );
 }
+
+const FILE_PHASE_LABELS = {
+  starting: 'Hazırlanıyor',
+  downloading: 'İndiriliyor',
+  'choosing-folder': 'Klasör seçimi',
+  extracting: 'Arşiv çıkarılıyor',
+  done: 'Tamamlandı',
+};
+
+function formatFileSize(bytes) {
+  const value = Number(bytes) || 0;
+  if (!value) return '';
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
+  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function FileRow({ file, busy, locked, progress, onInstall }) {
+  return (
+    <div className={`file-row ${busy ? 'is-busy' : ''}`}>
+      <span className="file-row-icon"><Icon name="download" size={18} /></span>
+      <div className="file-row-main">
+        <div className="file-row-title">
+          <b>{file.title}</b>
+          {file.version && <span className="file-version">v{file.version}</span>}
+        </div>
+        {file.description && <p>{file.description}</p>}
+        <div className="creator-row-tags file-row-tags">
+          {file.category && <span>{file.category}</span>}
+          {file.fileName && <span>{file.fileName}</span>}
+          {!!file.size && <span>{formatFileSize(file.size)}</span>}
+        </div>
+        {busy && progress && (
+          <div className="file-progress">
+            <div className="file-progress-head">
+              <span><span className="loading-ring" /> {FILE_PHASE_LABELS[progress.phase] || 'İndiriliyor'}</span>
+              <small>{progress.message || ''}{progress.percent != null ? ` · %${progress.percent}` : ''}</small>
+            </div>
+            <div className={`file-progress-track ${progress.percent == null ? 'is-indeterminate' : ''}`}>
+              <i style={{ width: `${progress.percent == null ? 40 : Math.max(0, Math.min(100, progress.percent))}%` }} />
+            </div>
+          </div>
+        )}
+      </div>
+      <button type="button" className="creator-install file-install" disabled={locked} onClick={() => onInstall(file)}>
+        {busy ? <><span className="loading-ring" /> İndiriliyor</> : <><Icon name="download" size={14} /> İndir</>}
+      </button>
+    </div>
+  );
+}
+
+export function FilesPage() {
+  const [files, setFiles] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [activeId, setActiveId] = useState('');
+  const [progress, setProgress] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const activeIdRef = useRef('');
+
+  const load = async (force = false) => {
+    try {
+      const data = await getFiles({ force });
+      setFiles(data.files || []);
+      setError('');
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { load(true); }, []);
+
+  useEffect(() => onFilesProgress((payload) => {
+    if (!payload?.id || payload.id !== activeIdRef.current) return;
+    setProgress((current) => ({ ...(current || {}), ...payload }));
+  }), []);
+
+  useEffect(() => {
+    if (!notice || notice.tone === 'error') return undefined;
+    const timer = setTimeout(() => setNotice(null), 12000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const install = async (file) => {
+    if (activeIdRef.current) return;
+    activeIdRef.current = file.id;
+    setActiveId(file.id);
+    setProgress({ phase: 'starting', percent: 0, message: 'Google Drive bağlantısı hazırlanıyor...' });
+    try {
+      const result = await installFile(file.id);
+      if (result?.cancelled) {
+        setNotice({ tone: 'warn', title: 'İşlem iptal edildi', text: 'Oyun klasörü seçilmediği için arşiv çıkarılmadı.' });
+      } else {
+        const names = Array.isArray(result?.names) ? result.names : [];
+        const extracted = Number(result?.extracted) || names.length;
+        setNotice({
+          tone: 'ok',
+          title: extracted ? `${extracted} dosya çıkarıldı` : 'Dosyalar çıkarıldı',
+          text: `${names.length ? names.join(', ') : file.fileName} → ${result?.targetDir || 'seçilen klasör'}`,
+        });
+      }
+    } catch (reason) {
+      setNotice({ tone: 'error', title: 'Dosya indirilemedi veya çıkarılamadı', text: reason.message });
+    } finally {
+      activeIdRef.current = '';
+      setActiveId('');
+      setProgress(null);
+    }
+  };
+
+  return (
+    <section className="data-page creator-page files-page">
+      <PageHeader
+        eyebrow="İndirilebilir dosyalar"
+        title="Dosyalar"
+        description="Listedeki dosyalar Google Drive üzerinden doğrudan uygulama içinde indirilir. İndirme başladıktan sonra oyun klasörünü seçmen istenir; arşivdeki dosyalar seçtiğin klasöre çıkarılır."
+        action="Listeyi yenile"
+        onAction={() => load(true)}
+      />
+
+      {notice && (
+        <div className={`creator-banner is-${notice.tone}`} role="status">
+          <span className="creator-banner-icon"><Icon name={notice.tone === 'ok' ? 'check' : 'alert'} size={16} /></span>
+          <div className="creator-banner-text">
+            <b>{notice.title}</b>
+            <p>{notice.text}</p>
+          </div>
+          <button type="button" className="creator-banner-close" aria-label="Kapat" onClick={() => setNotice(null)}><Icon name="close" size={14} /></button>
+        </div>
+      )}
+
+      <SecurityTicker label="BİLGİLENDİRME" items={FILES_TICKER_ITEMS} duration={32} />
+
+      <DataState loading={loading} error={error} empty={false}>
+        <div className="creator-list">
+          {files.map((file) => (
+            <FileRow
+              key={file.id}
+              file={file}
+              busy={activeId === file.id}
+              locked={Boolean(activeId)}
+              progress={activeId === file.id ? progress : null}
+              onInstall={install}
+            />
+          ))}
+        </div>
+      </DataState>
+      {!loading && !error && !files.length && (
+        <div className="creator-empty panel-glow">
+          <span className="state-mark"><Icon name="download" size={22} /></span>
+          <h3>Dosya listesi boş</h3>
+          <p>GitHub'daki dosya listesi henüz yayınlanmadı veya internet bağlantısı yok. "Listeyi yenile" ile tekrar deneyebilirsin.</p>
+        </div>
+      )}
+    </section>
+  );
+}
+
 

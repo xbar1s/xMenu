@@ -14,6 +14,14 @@ contextBridge.exposeInMainWorld('xMenuDesktop', {
   applyCreatorPatch: (id, options) => ipcRenderer.invoke('creator-mode:apply', id, options),
   revertCreatorPatch: (id) => ipcRenderer.invoke('creator-mode:revert', id),
   pickCreatorFolder: (options) => ipcRenderer.invoke('creator-mode:pick-folder', options),
+  getFiles: (options) => ipcRenderer.invoke('files:list', options),
+  copyText: (value) => ipcRenderer.invoke('copy-text', value),
+  installFile: (id) => ipcRenderer.invoke('files:install', id),
+  onFilesProgress: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('files:progress', listener);
+    return () => ipcRenderer.removeListener('files:progress', listener);
+  },
   windowControl: (action) => ipcRenderer.invoke('window-control', action),
   isMaximized: () => ipcRenderer.invoke('window-is-maximized'),
   onUpdateProgress: (callback) => {

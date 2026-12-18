@@ -35,6 +35,7 @@ const iconPaths = {
   imageOff: 'M2 2l20 20M10.4 5H19a2 2 0 0 1 2 2v8.6M21 18.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h.5M3 16l4.5-4.5a1.5 1.5 0 0 1 2.1 0L13 15m1.5-1.5 1-1a1.5 1.5 0 0 1 2.1 0L20.5 15.5',
   alert: 'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0ZM12 9v4M12 17h.01',
   download: 'M12 3v12m0 0 4.5-4.5M12 15l-4.5-4.5M4 20h16',
+  copy: 'M9 9h10v11H9zM5 15V4h10',
 };
 
 export function Icon({ name, size = 18, stroke = 1.7 }) {

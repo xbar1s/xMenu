@@ -1,7 +1,7 @@
 {
   "name": "xmenu",
   "private": true,
-  "version": "1.2.4",
+  "version": "1.2.5",
   "description": "xMenu Windows masaüstü mod kataloğu ve performans uygulaması",
   "author": "xbar1s",
   "main": "electron/main.js",
@@ -17,6 +17,7 @@
   "dependencies": {
     "@vitejs/plugin-react": "latest",
     "discord-rpc": "^4.0.1",
+    "node-unrar-js": "^2.0.2",
     "react": "latest",
     "react-dom": "latest",
     "vite": "latest"
@@ -36,6 +37,7 @@
     "files": [
       "dist/**",
       "electron/**",
+      "files/**",
       "package.json"
     ],
     "electronFuses": {

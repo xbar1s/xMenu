@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { Icon } from './components/Icon';
 import { PortAvatarImg } from './components/PortAvatar';
 import { StatusDot } from './components/StatusDot';
-import { CreatorModePage, FpsEstimatorPage, HatalarPage, InstalledModsPage, ModCatalogPage, PortTrackerPage } from './pages/PortWatchPages';
+import { CreatorModePage, FilesPage, FpsEstimatorPage, HatalarPage, InstalledModsPage, ModCatalogPage, PortTrackerPage } from './pages/PortWatchPages';
 import { checkForUpdate, downloadUpdate, getAppVersion, getUserName, onUpdateProgress, openExternal } from './services/api';
 import { portWatchApi } from './services/portwatch';
 import './styles.css';
@@ -13,7 +13,8 @@ const primaryNav = [
   { label: 'Mod Kataloğu', icon: 'layers', page: 'Mod Kataloğu' },
   { label: 'Port Takibi', icon: 'gauge', page: 'Port Takibi' },
   { label: 'FPS Tahmini', icon: 'activity', page: 'FPS Tahmini' },
-  { label: 'Yaratıcı Modu', icon: 'bolt', page: 'Yaratıcı Modu' },
+  { label: 'xMod Özel', icon: 'bolt', page: 'xMod Özel' },
+  { label: 'Dosyalar', icon: 'download', page: 'Dosyalar' },
   { label: 'Hatalar', icon: 'alert', page: 'Hatalar' },
 ];
 
@@ -681,7 +682,8 @@ function App() {
             activePage === 'Mod Kataloğu' ? <ModCatalogPage /> :
             activePage === 'Port Takibi' ? <PortTrackerPage onOpenEstimate={(port) => navigate('FPS Tahmini', { estimatePort: port })} /> :
             activePage === 'FPS Tahmini' ? <FpsEstimatorPage focusedPort={focusedEstimatePort} onClearFocus={() => setFocusedEstimatePort(null)} onNavigate={navigate} /> :
-            activePage === 'Yaratıcı Modu' ? <CreatorModePage /> :
+            activePage === 'xMod Özel' ? <CreatorModePage /> :
+            activePage === 'Dosyalar' ? <FilesPage /> :
             activePage === 'Hatalar' ? <HatalarPage /> :
             activePage === 'Yüklü Modlar' ? <InstalledModsPage /> :
             null}

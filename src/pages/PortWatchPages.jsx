@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { PortAvatarImg } from '../components/PortAvatar';
 import { StatusDot } from '../components/StatusDot';
@@ -6,6 +6,7 @@ import { Markdown } from '../components/Markdown';
 import { applyCreatorPatch, copyText, getCreatorPatches, getFiles, installFile, launchInstaller, onFilesProgress, openExternal, pickCreatorFolder, revertCreatorPatch } from '../services/api';
 import hatalarMarkdown from '../content/hatalar.md?raw';
 import { portWatchApi } from '../services/portwatch';
+import { buildCatalogCategories, formatModCount, formatModDate, getModDateValue, getModPopularity, loadModCatalog, loadModDetail, onCatalogUpdated } from '../services/modCatalog';
 
 function DataState({ loading, error, empty, children }) {
   if (loading) return <div className="data-state"><span className="loading-ring" /><h3>Veriler yükleniyor</h3><p>Güvenli masaüstü bağlantısı hazırlanıyor.</p></div>;
@@ -202,19 +203,44 @@ function UnverifiedRepoModal({ target, onCancel, onConfirm }) {
   );
 }
 
-function ModVisual({ mod }) {
+function formatSyncClock(value) {
+  const timestamp = Number(value) || 0;
+  if (!timestamp) return '';
+  try {
+    return new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(new Date(timestamp));
+  } catch {
+    return '';
+  }
+}
+
+function ModVisual({ mod, src, alt = '', className = '', onOpen, zoomLabel = 'Görseli büyüt' }) {
   const [failed, setFailed] = useState(false);
-  const imageUrl = mod.bannerUrl || mod.iconUrl;
+  const imageUrl = src || mod?.bannerUrl || mod?.iconUrl;
+  useEffect(() => {
+    setFailed(false);
+  }, [imageUrl]);
   if (!imageUrl || failed) {
     return (
-      <div className="mod-visual mod-visual-fallback" aria-hidden="true">
+      <div className={`mod-visual mod-visual-fallback${className ? ` ${className}` : ''}`} aria-hidden="true">
         <div className="mod-no-banner-frame">
           <Icon name="imageOff" size={26} stroke={1.6} />
         </div>
       </div>
     );
   }
-  return <div className="mod-visual"><img src={imageUrl} alt="" onError={() => setFailed(true)} /></div>;
+  return (
+    <div
+      className={`mod-visual${className ? ` ${className}` : ''}${onOpen ? ' is-zoomable' : ''}`}
+      onClick={onOpen || undefined}
+      role={onOpen ? 'button' : undefined}
+      tabIndex={onOpen ? 0 : undefined}
+      aria-label={onOpen ? zoomLabel : undefined}
+      onKeyDown={onOpen ? (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(); } } : undefined}
+    >
+      <img src={imageUrl} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+      {onOpen && <span className="mod-visual-zoom"><Icon name="zoom" size={14} /> Büyüt</span>}
+    </div>
+  );
 }
 
 const NEW_MOD_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -226,23 +252,116 @@ function isNewMod(mod) {
   return elapsed >= 0 && elapsed < NEW_MOD_WINDOW_MS;
 }
 
+const SOURCE_FILTERS = [
+  { id: 'all', label: 'Tüm Kaynaklar', shortLabel: 'Tümü', icon: 'layers', description: 'Birleşik GTA 6 kataloğu' },
+  { id: 'libertycity', label: 'LibertyCity', shortLabel: 'LibertyCity', icon: 'sparkles', description: 'Otomatik taranan GTA 6 modları' },
+  { id: 'portwatch', label: 'PortWatch', shortLabel: 'PortWatch', icon: 'shield', description: 'Port uyumluluk kataloğu' },
+];
+
+const SORT_OPTIONS = [
+  { id: 'newest', label: 'En yeni modlar' },
+  { id: 'popular', label: 'Popüler modlar' },
+  { id: 'recent', label: 'Son eklenenler' },
+];
+
+const CATALOG_PAGE_SIZE = 20;
+
+function buildCatalogPageList(current, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1);
+  const pages = new Set([1, total, current - 1, current, current + 1]);
+  if (current <= 3) [2, 3, 4].forEach((value) => pages.add(value));
+  if (current >= total - 2) [total - 3, total - 2, total - 1].forEach((value) => pages.add(value));
+  const sorted = [...pages].filter((value) => value >= 1 && value <= total).sort((a, b) => a - b);
+  const result = [];
+  sorted.forEach((value, index) => {
+    if (index > 0 && value - sorted[index - 1] > 1) result.push(`ellipsis-${sorted[index - 1]}`);
+    result.push(value);
+  });
+  return result;
+}
+
 export function ModCatalogPage() {
   const [mods, setMods] = useState([]);
+  const [meta, setMeta] = useState(null);
+  const [sourceErrors, setSourceErrors] = useState([]);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('Tümü');
+  const [sourceFilter, setSourceFilter] = useState('all');
+  const [sortBy, setSortBy] = useState('newest');
   const [portFilter, setPortFilter] = useState('Tümü');
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [portwatchLoadedAt, setPortwatchLoadedAt] = useState(0);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [selectedMod, setSelectedMod] = useState(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+  const [detailAttempt, setDetailAttempt] = useState(0);
+  const [lightbox, setLightbox] = useState(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
-  const categories = ['Tümü', 'Başlatıcılar', 'Mod Menüsü', 'Multiplayer', 'Script Hook', 'Graphics', 'Fixes', 'Fun', 'Other'];
-  const portOptions = useMemo(() => [...new Set(mods.flatMap((mod) => mod.works.map((item) => item.name ?? item.build).filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'tr')), [mods]);
-  useEffect(() => {
-    let active = true;
-    portWatchApi.getMods().then((items) => { if (active) setMods(items); }).catch((reason) => { if (active) setError(reason.message); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+
+  const mountedRef = useRef(true);
+  const loadingCatalogRef = useRef(false);
+  const pendingRefreshRef = useRef(false);
+  const reloadTimerRef = useRef(null);
+
+  const fetchCatalog = useCallback(async (options = {}) => {
+    const { force = false, silent = false } = options;
+    if (loadingCatalogRef.current) {
+      pendingRefreshRef.current = true;
+      return;
+    }
+    loadingCatalogRef.current = true;
+    if (silent) setRefreshing(true);
+    else setLoading(true);
+    if (force) setError('');
+    try {
+      const payload = await loadModCatalog({ force });
+      if (!mountedRef.current) return;
+      setMods(payload.items);
+      setMeta(payload.meta);
+      setSourceErrors(payload.errors || []);
+      setPortwatchLoadedAt(Date.now());
+      setError('');
+      if (force) setMessage('');
+    } catch (reason) {
+      if (!mountedRef.current) return;
+      if (silent) setMessage(reason?.message || 'Katalog yenilenemedi.');
+      else setError(reason?.message || 'Mod kataloğu yüklenemedi.');
+    } finally {
+      if (mountedRef.current) setLoading(false);
+      if (mountedRef.current) setRefreshing(false);
+      loadingCatalogRef.current = false;
+      if (pendingRefreshRef.current) {
+        pendingRefreshRef.current = false;
+        if (mountedRef.current) fetchCatalog({ silent: true });
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    fetchCatalog();
+    const unsubscribe = onCatalogUpdated((incoming) => {
+      if (!mountedRef.current) return;
+      if (incoming && typeof incoming === 'object') {
+        setMeta((previous) => ({ ...(previous || {}), ...incoming }));
+      }
+      if (reloadTimerRef.current) window.clearTimeout(reloadTimerRef.current);
+      reloadTimerRef.current = window.setTimeout(() => {
+        reloadTimerRef.current = null;
+        if (mountedRef.current) fetchCatalog({ silent: true });
+      }, 700);
+    });
+    return () => {
+      mountedRef.current = false;
+      if (typeof unsubscribe === 'function') unsubscribe();
+      if (reloadTimerRef.current) window.clearTimeout(reloadTimerRef.current);
+    };
+  }, [fetchCatalog]);
+
   useEffect(() => {
     const scroller = document.querySelector('.page-content');
     if (!scroller) return undefined;
@@ -251,43 +370,278 @@ export function ModCatalogPage() {
     scroller.addEventListener('scroll', onScroll, { passive: true });
     return () => scroller.removeEventListener('scroll', onScroll);
   }, []);
+
+  useEffect(() => {
+    if (!selectedMod || selectedMod.source !== 'libertycity' || selectedMod.detailLoaded) {
+      setDetailLoading(false);
+      return undefined;
+    }
+    let active = true;
+    setDetailLoading(true);
+    setDetailError('');
+    loadModDetail(selectedMod)
+      .then(({ item }) => {
+        if (!active) return;
+        setSelectedMod(item);
+        setMods((previous) => previous.map((entry) => (entry.id === item.id ? { ...entry, ...item } : entry)));
+      })
+      .catch((reason) => {
+        if (active) setDetailError(reason?.message || 'Mod detayları alınamadı.');
+      })
+      .finally(() => {
+        if (active) setDetailLoading(false);
+      });
+    return () => { active = false; };
+  }, [selectedMod?.id, detailAttempt]);
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        if (lightbox) setLightbox(null);
+        else if (selectedMod) setSelectedMod(null);
+        return;
+      }
+      if (!lightbox) return;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        event.preventDefault();
+        setLightbox((current) => {
+          if (!current || current.images.length < 2) return current;
+          const delta = event.key === 'ArrowRight' ? 1 : -1;
+          return { ...current, index: (current.index + delta + current.images.length) % current.images.length };
+        });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightbox, selectedMod]);
+
   const scrollToTop = () => {
     document.querySelector('.page-content')?.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const filtered = useMemo(() => mods.filter((mod) => {
-    const text = `${mod.name} ${mod.summary} ${mod.repo}`.toLocaleLowerCase('tr');
-    const worksOnPort = portFilter === 'Tümü' || mod.works.some((item) => (item.name ?? item.build) === portFilter);
-    return (category === 'Tümü' || mod.category === category) && worksOnPort && text.includes(query.toLocaleLowerCase('tr'));
-  }), [mods, query, category, portFilter]);
+
+  const categories = useMemo(() => buildCatalogCategories(mods), [mods]);
+  const portOptions = useMemo(() => [...new Set(mods.flatMap((mod) => (mod.works || []).map((item) => item.name ?? item.build).filter(Boolean)))].sort((a, b) => a.localeCompare(b, 'tr')), [mods]);
+  const sourceCounts = useMemo(() => ({
+    all: mods.length,
+    libertycity: mods.filter((mod) => mod.source === 'libertycity').length,
+    portwatch: mods.filter((mod) => mod.source === 'portwatch').length,
+  }), [mods]);
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLocaleLowerCase('tr');
+    const items = mods.filter((mod) => {
+      const text = `${mod.name || ''} ${mod.summary || ''} ${mod.author || ''} ${mod.category || ''} ${mod.sourceCategory || ''} ${mod.repo || ''} ${mod.sourceLabel || ''}`.toLocaleLowerCase('tr');
+      const worksOnPort = portFilter === 'Tümü' || (mod.works || []).some((item) => (item.name ?? item.build) === portFilter);
+      const sourceMatches = sourceFilter === 'all' || mod.source === sourceFilter;
+      return sourceMatches && (category === 'Tümü' || mod.category === category) && worksOnPort && (!needle || text.includes(needle));
+    });
+    const compareByName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'tr');
+    items.sort((a, b) => {
+      if (sortBy === 'popular') {
+        return getModPopularity(b) - getModPopularity(a) || getModDateValue(b) - getModDateValue(a) || compareByName(a, b);
+      }
+      if (sortBy === 'recent') {
+        return (Number(b.listedAt) || 0) - (Number(a.listedAt) || 0) || getModDateValue(b) - getModDateValue(a) || compareByName(a, b);
+      }
+      return getModDateValue(b) - getModDateValue(a) || (Number(b.listedAt) || 0) - (Number(a.listedAt) || 0) || compareByName(a, b);
+    });
+    return items;
+  }, [mods, query, category, portFilter, sourceFilter, sortBy]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [query, category, portFilter, sourceFilter, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / CATALOG_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedMods = useMemo(() => {
+    const start = (currentPage - 1) * CATALOG_PAGE_SIZE;
+    return filtered.slice(start, start + CATALOG_PAGE_SIZE);
+  }, [filtered, currentPage]);
+  const pageList = useMemo(() => buildCatalogPageList(currentPage, totalPages), [currentPage, totalPages]);
+
+  const goToPage = (nextPage) => {
+    const target = Math.max(1, Math.min(totalPages, nextPage));
+    if (target === currentPage) return;
+    setPage(target);
+    document.querySelector('.page-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const openMod = (mod) => {
+    setSelectedMod(mod);
+    setDetailError('');
+    setDetailLoading(mod.source === 'libertycity' && !mod.detailLoaded);
+    setDetailAttempt(0);
+    setLightbox(null);
+  };
+
+  const closeMod = () => {
+    setSelectedMod(null);
+    setLightbox(null);
+    setDetailError('');
+  };
+
+  const openLightbox = (images, index = 0) => {
+    const clean = (images || []).filter(Boolean);
+    if (!clean.length) return;
+    setLightbox({ images: clean, index: Math.max(0, Math.min(index, clean.length - 1)) });
+  };
+
+  const detailImages = useMemo(() => {
+    if (!selectedMod) return [];
+    const full = Array.isArray(selectedMod.images) && selectedMod.images.length ? selectedMod.images : [];
+    const thumbs = Array.isArray(selectedMod.thumbs) && selectedMod.thumbs.length ? selectedMod.thumbs : [];
+    const fallback = [selectedMod.bannerUrl, selectedMod.iconUrl].filter(Boolean);
+    return [...new Set([...full, ...(full.length ? [] : thumbs), ...fallback])];
+  }, [selectedMod]);
+
+  const syncProgress = meta?.progress && meta.progress.total ? `${meta.progress.current}/${meta.progress.total}` : '';
+  const syncLabel = meta?.syncing
+    ? `LibertyCity taranıyor${syncProgress ? ` · ${syncProgress}` : ''}`
+    : meta?.lastFullSync
+      ? `LibertyCity güncel${formatSyncClock(meta.updatedAt || meta.lastFullSync) ? ` · ${formatSyncClock(meta.updatedAt || meta.lastFullSync)}` : ''}`
+      : 'LibertyCity kataloğu hazırlanıyor';
+  const portwatchSyncLabel = `PortWatch güncel${portwatchLoadedAt && formatSyncClock(portwatchLoadedAt) ? ` · ${formatSyncClock(portwatchLoadedAt)}` : ''}`;
+  const showLibertySync = sourceFilter !== 'portwatch';
+  const showPortwatchSync = sourceFilter !== 'libertycity';
+  const portwatchError = sourceErrors.some((item) => /^PortWatch\s*:/i.test(item));
+  const visibleSourceErrors = sourceErrors.filter((item) => {
+    if (sourceFilter === 'portwatch') return /^PortWatch\s*:/i.test(item);
+    if (sourceFilter === 'libertycity') return /^LibertyCity\s*:/i.test(item);
+    return true;
+  });
+  const sourceLabel = selectedMod?.source === 'libertycity' ? 'LibertyCity' : 'PortWatch';
+
   return (
-    <section className="data-page">
-      <PageHeader eyebrow="Canlı mod kataloğu" title="Mod Kataloğu" description="GTA VI PC modlarını, kategorilerini ve port uyumluluklarını güvenli bağlantı üzerinden keşfet." />
+    <section className="data-page mod-catalog-page">
+      <PageHeader eyebrow="Canlı mod kataloğu" title="Mod Kataloğu" description="GTA VI PC modlarını LibertyCity ve PortWatch kaynaklarından otomatik olarak keşfet." />
       <SecurityTicker label="GÜVENLİK UYARISI" items={MOD_TICKER_ITEMS} duration={40} />
-      <div className="data-toolbar">
-        <label className="search-field"><Icon name="search" size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Mod, açıklama veya repo ara" /></label>
-        <span className="result-count">{mods.length} mod</span>
+
+      <div className="catalog-source-strip">
+        {SOURCE_FILTERS.map((source) => (
+          <button
+            type="button"
+            key={source.id}
+            className={`catalog-source-card panel-glow${sourceFilter === source.id ? ' is-active' : ''}${source.id === 'libertycity' ? ' is-lc' : ''}`}
+            onClick={() => setSourceFilter(source.id)}
+            aria-pressed={sourceFilter === source.id}
+          >
+            <span className="catalog-source-icon"><Icon name={source.icon} size={18} /></span>
+            <span className="catalog-source-copy">
+              <strong>{source.label}</strong>
+              <small>{source.id === 'libertycity' && meta?.syncing ? `${source.description} · ${syncProgress || 'taranıyor'}` : source.description}</small>
+            </span>
+            <b className="catalog-source-count">{formatModCount(sourceCounts[source.id] || 0)}</b>
+          </button>
+        ))}
       </div>
+
+      <div className="catalog-sync-row">
+        {showLibertySync && (
+          <>
+            <span className={`catalog-sync-pill${meta?.syncing ? ' is-syncing' : ''}`}><StatusDot color={meta?.lastError ? 'orange' : 'green'} /> {syncLabel}</span>
+            {meta?.total ? <span className="catalog-sync-detail">LibertyCity arşivi: {meta.total} mod{meta.totalPages ? ` · ${meta.totalPages} sayfa` : ''}</span> : null}
+          </>
+        )}
+        {showPortwatchSync && (
+          <>
+            <span className={`catalog-sync-pill${portwatchError ? ' is-error' : ''}`}><StatusDot color={portwatchError ? 'orange' : 'green'} /> {portwatchSyncLabel}</span>
+            {sourceCounts.portwatch > 0 && <span className="catalog-sync-detail">PortWatch arşivi: {formatModCount(sourceCounts.portwatch)} mod</span>}
+          </>
+        )}
+        <button type="button" className="ghost-button catalog-refresh-button" onClick={() => fetchCatalog({ force: true, silent: true })} disabled={refreshing}>
+          <Icon name="refresh" size={14} /> {refreshing ? 'Yenileniyor…' : 'Şimdi yenile'}
+        </button>
+      </div>
+
+      {visibleSourceErrors.length > 0 && (
+        <div className="inline-message catalog-source-warning"><StatusDot color="orange" /> {visibleSourceErrors.join(' · ')}</div>
+      )}
+      {showLibertySync && meta?.lastError && (
+        <div className="inline-message catalog-source-warning"><StatusDot color="orange" /> LibertyCity: {meta.lastError}</div>
+      )}
+
+      <div className="data-toolbar catalog-toolbar">
+        <label className="search-field"><Icon name="search" size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Mod adı, açıklama, yapımcı veya kategori ara" /></label>
+        <label className="catalog-sort-select">
+          <span>Sırala</span>
+          <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label="Modları sırala">
+            {SORT_OPTIONS.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+        </label>
+        <span className="result-count">{filtered.length} / {mods.length} mod</span>
+      </div>
+
       <div className="filter-row">
-        {categories.map((item) => <button key={item} className={category === item ? 'filter-chip is-active' : 'filter-chip'} onClick={() => setCategory(item)}>{item}</button>)}
-        <label className="port-select filter-port-select"><span>Port</span><select value={portFilter} onChange={(event) => setPortFilter(event.target.value)}><option>Tümü</option>{portOptions.map((port) => <option key={port}>{port}</option>)}</select></label>
+        {categories.map((item) => (
+          <button type="button" key={item} className={category === item ? 'filter-chip is-active' : 'filter-chip'} onClick={() => setCategory(item)}>{item}</button>
+        ))}
+        {portOptions.length > 0 && (
+          <label className="port-select filter-port-select"><span>Port</span><select value={portFilter} onChange={(event) => setPortFilter(event.target.value)}><option>Tümü</option>{portOptions.map((port) => <option key={port}>{port}</option>)}</select></label>
+        )}
       </div>
+
       <DataState loading={loading} error={error} empty={!filtered.length && !loading && !error}>
         <div className="mod-grid">
-          {filtered.map((mod) => (
-            <article className="mod-card panel-glow" key={mod.id} onClick={() => setSelectedMod(mod)} onKeyDown={(event) => { if (event.key === 'Enter') setSelectedMod(mod); }} tabIndex={0} role="button">
-              {isNewMod(mod) && <span className="mod-new-badge" aria-label="Yeni eklenen mod">NEW</span>}
+          {pagedMods.map((mod) => (
+            <article className={`mod-card panel-glow is-${mod.source}`} key={mod.id} onClick={() => openMod(mod)} onKeyDown={(event) => { if (event.key === 'Enter') openMod(mod); }} tabIndex={0} role="button">
+              {isNewMod(mod) && <span className="mod-new-badge" aria-label="Yeni eklenen mod">YENİ</span>}
               <ModVisual mod={mod} />
               <div className="mod-card-body">
-                <div className="mod-card-top"><span className="mod-category">{mod.category}</span></div>
+                <div className="mod-card-top">
+                  <span className="mod-category">{mod.category || 'Diğer'}</span>
+                  <span className={`mod-source-badge is-${mod.source}`}><Icon name={mod.source === 'libertycity' ? 'sparkles' : 'shield'} size={11} /> {mod.sourceLabel}</span>
+                </div>
                 <h3>{mod.name}</h3>
                 <p>{mod.summary || 'Bu mod için açıklama bulunmuyor.'}</p>
-                <div className="mod-meta"><span><StatusDot /> {mod.status}</span><span>{mod.likes} beğeni</span></div>
-                <div className="mod-actions"><button className="ghost-button" onClick={(event) => { event.stopPropagation(); setSelectedMod(mod); }}>Detayları gör <Icon name="arrow" size={14} /></button><span>{mod.works.length} port</span></div>
+                <div className="mod-meta">
+                  <span><Icon name={mod.source === 'libertycity' ? 'user' : 'activity'} size={12} /> {mod.author || mod.status}</span>
+                  {mod.datePublished && <span><Icon name="calendar" size={12} /> {formatModDate(mod.publishedAt || mod.datePublished)}</span>}
+                  <span><Icon name={mod.source === 'libertycity' ? 'download' : 'flame'} size={12} /> {formatModCount(getModPopularity(mod))}</span>
+                </div>
+                <div className="mod-actions">
+                  <button type="button" className="ghost-button" onClick={(event) => { event.stopPropagation(); openMod(mod); }}>Detayları gör <Icon name="arrow" size={14} /></button>
+                  <span>{mod.works?.length ? `${mod.works.length} port` : mod.source === 'libertycity' ? (mod.version ? `v${mod.version}` : 'LibertyCity') : 'PortWatch'}</span>
+                </div>
               </div>
             </article>
           ))}
         </div>
+        {totalPages > 1 && (
+          <nav className="catalog-pagination" aria-label="Mod kataloğu sayfaları">
+            <span className="catalog-pagination-info">
+              <span><b>{currentPage}</b> / {totalPages} sayfa</span>
+              <em>·</em>
+              <span>{(currentPage - 1) * CATALOG_PAGE_SIZE + 1}–{Math.min(filtered.length, currentPage * CATALOG_PAGE_SIZE)} arası gösteriliyor</span>
+              <em>·</em>
+              <span>sayfa başına {CATALOG_PAGE_SIZE} mod</span>
+            </span>
+            <div className="catalog-pagination-controls">
+              <button type="button" className="page-btn is-nav is-prev" onClick={() => goToPage(currentPage - 1)} disabled={currentPage === 1} aria-label="Önceki sayfa">
+                <Icon name="chevron" size={14} />
+              </button>
+              {pageList.map((entry) => (typeof entry === 'number' ? (
+                <button
+                  type="button"
+                  key={entry}
+                  className={`page-btn${entry === currentPage ? ' is-active' : ''}`}
+                  onClick={() => goToPage(entry)}
+                  aria-label={`${entry}. sayfa`}
+                  aria-current={entry === currentPage ? 'page' : undefined}
+                >
+                  {entry}
+                </button>
+              ) : (
+                <span className="page-btn is-ellipsis" key={entry} aria-hidden="true">…</span>
+              )))}
+              <button type="button" className="page-btn is-nav is-next" onClick={() => goToPage(currentPage + 1)} disabled={currentPage === totalPages} aria-label="Sonraki sayfa">
+                <Icon name="chevron" size={14} />
+              </button>
+            </div>
+          </nav>
+        )}
       </DataState>
+
       {message && <div className="inline-message"><StatusDot color="orange" /> {message}</div>}
       <button
         type="button"
@@ -299,27 +653,101 @@ export function ModCatalogPage() {
       >
         <Icon name="arrowUp" size={18} />
       </button>
+
       {selectedMod && (
-        <div className="modal-backdrop" onMouseDown={() => setSelectedMod(null)}>
-          <section className="mod-modal panel-glow" role="dialog" aria-modal="true" aria-labelledby="mod-modal-title" onMouseDown={(event) => event.stopPropagation()}>
-            <button className="modal-close" aria-label="Kapat" onClick={() => setSelectedMod(null)}><Icon name="close" size={16} /></button>
-            <ModVisual mod={selectedMod} />
-            <div className="mod-modal-body">
-              <span className="mod-category">{selectedMod.category}</span>
-              <h2 id="mod-modal-title">{selectedMod.name}</h2>
-              <p>{selectedMod.summary || 'Bu mod için açıklama bulunmuyor.'}</p>
-              <div className="mod-detail-grid">
-                <span><small>Durum</small><b>{selectedMod.status}</b></span>
-                <span><small>Beğeni</small><b>{selectedMod.likes}</b></span>
-                <span><small>Uyumlu port</small><b>{selectedMod.works.length}</b></span>
+        <div className="modal-backdrop mod-detail-backdrop" onMouseDown={closeMod}>
+          <section className="mod-modal mod-detail-modal panel-glow" role="dialog" aria-modal="true" aria-labelledby="mod-modal-title" onMouseDown={(event) => event.stopPropagation()}>
+            <button type="button" className="modal-close" aria-label="Kapat" onClick={closeMod}><Icon name="close" size={16} /></button>
+            <div className="mod-detail-hero">
+              <ModVisual mod={selectedMod} src={detailImages[0]} alt={selectedMod.name} className="mod-detail-banner" onOpen={() => openLightbox(detailImages, 0)} />
+              <div className="mod-detail-hero-badges">
+                <span className={`mod-source-badge is-${selectedMod.source}`}><Icon name={selectedMod.source === 'libertycity' ? 'sparkles' : 'shield'} size={11} /> {sourceLabel}</span>
+                <span className="mod-category">{selectedMod.category || 'Diğer'}</span>
               </div>
-              {selectedMod.works.length > 0 && <div className="worked-ports"><small>Çalıştığı portlar</small><div>{selectedMod.works.map((item) => <span key={item.build ?? item.name}>{item.name ?? item.build}</span>)}</div></div>}
+            </div>
+            <div className="mod-modal-body">
+              <h2 id="mod-modal-title">{selectedMod.name}</h2>
+              <div className="mod-detail-quick-tags">
+                {selectedMod.author && <span><Icon name="user" size={12} /> {selectedMod.author}</span>}
+                {selectedMod.version && <span><Icon name="layers" size={12} /> v{selectedMod.version}</span>}
+                {selectedMod.datePublished && <span><Icon name="calendar" size={12} /> {formatModDate(selectedMod.publishedAt || selectedMod.datePublished)}</span>}
+                {selectedMod.sourceCategory && <span><Icon name="filter" size={12} /> {selectedMod.sourceCategory}</span>}
+              </div>
+
+              {detailLoading && (
+                <div className="mod-detail-loading"><span className="loading-ring" /> LibertyCity detayları, tam açıklama ve galeri yükleniyor…</div>
+              )}
+              {detailError && (
+                <div className="inline-message mod-detail-error">
+                  <span><StatusDot color="orange" /> {detailError}</span>
+                  <button type="button" className="ghost-button" onClick={() => setDetailAttempt((value) => value + 1)}><Icon name="refresh" size={13} /> Tekrar dene</button>
+                </div>
+              )}
+
+              <p className="mod-detail-description">{selectedMod.description || selectedMod.summary || 'Bu mod için açıklama bulunmuyor.'}</p>
+
+              <div className="mod-detail-grid">
+                <span><small>Kaynak</small><b>{sourceLabel}</b></span>
+                <span><small>Kategori</small><b>{selectedMod.category || 'Diğer'}</b></span>
+                <span><small>Yayınlanma</small><b>{selectedMod.datePublished ? formatModDate(selectedMod.publishedAt || selectedMod.datePublished) : 'Belirtilmedi'}</b></span>
+                <span><small>Yapımcı</small><b>{selectedMod.author || (selectedMod.source === 'portwatch' ? 'PortWatch topluluğu' : 'Belirtilmedi')}</b></span>
+                <span><small>Sürüm</small><b>{selectedMod.version ? `v${selectedMod.version}` : 'Belirtilmedi'}</b></span>
+                <span><small>{selectedMod.source === 'libertycity' ? 'İndirme' : 'Beğeni'}</small><b>{formatModCount(getModPopularity(selectedMod))}{selectedMod.sizeText ? ` · ${selectedMod.sizeText}` : ''}</b></span>
+              </div>
+
+              {detailImages.length > 1 && (
+                <div className="mod-gallery">
+                  <div className="mod-gallery-head">
+                    <small>Galeri</small>
+                    <span>{detailImages.length} görsel · büyütmek için tıkla</span>
+                  </div>
+                  <div className="mod-gallery-thumbs">
+                    {detailImages.map((imageUrl, index) => (
+                      <button type="button" key={`${imageUrl}-${index}`} className="mod-gallery-thumb" onClick={() => openLightbox(detailImages, index)} aria-label={`${index + 1}. görseli büyüt`}>
+                        <img src={imageUrl} alt="" loading="lazy" />
+                        <span><Icon name="zoom" size={13} /></span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(selectedMod.works || []).length > 0 && (
+                <div className="worked-ports">
+                  <small>Çalıştığı portlar</small>
+                  <div>{selectedMod.works.map((item) => <span key={item.build ?? item.name}>{item.name ?? item.build}</span>)}</div>
+                </div>
+              )}
+
               <div className="modal-actions">
-                {selectedMod.repoUrl && <button className="ghost-button" onClick={() => openSafeUrl(selectedMod.repoUrl, setMessage)}>GitHub reposu <Icon name="arrow" size={14} /></button>}
-                {selectedMod.externalUrl && <button className="primary-button" onClick={() => openSafeUrl(selectedMod.externalUrl, setMessage)}>Sürüm sayfası <Icon name="arrow" size={14} /></button>}
+                {selectedMod.repoUrl && (
+                  <button type="button" className="ghost-button" onClick={() => openSafeUrl(selectedMod.repoUrl, setMessage)}><Icon name="github" size={14} /> GitHub reposu</button>
+                )}
+                {selectedMod.pageUrl && (
+                  <button type="button" className="ghost-button" onClick={() => openSafeUrl(selectedMod.pageUrl, setMessage)}><Icon name="external" size={14} /> Orijinal sayfa</button>
+                )}
+                {(selectedMod.downloadUrl || selectedMod.externalUrl) && (
+                  <button type="button" className="primary-button" onClick={() => openSafeUrl(selectedMod.downloadUrl || selectedMod.externalUrl, setMessage)}><Icon name="download" size={14} /> {selectedMod.source === 'libertycity' ? 'İndirme sayfası' : 'Sürüm sayfası'}</button>
+                )}
               </div>
             </div>
           </section>
+        </div>
+      )}
+
+      {lightbox && (
+        <div className="lightbox-backdrop" role="dialog" aria-modal="true" aria-label="Görsel önizleme" onMouseDown={() => setLightbox(null)}>
+          <div className="lightbox-frame" onMouseDown={(event) => event.stopPropagation()}>
+            <button type="button" className="lightbox-close" aria-label="Kapat" onClick={() => setLightbox(null)}><Icon name="close" size={18} /></button>
+            {lightbox.images.length > 1 && (
+              <button type="button" className="lightbox-nav is-prev" aria-label="Önceki görsel" onClick={() => setLightbox((current) => ({ ...current, index: (current.index - 1 + current.images.length) % current.images.length }))}><Icon name="chevron" size={24} /></button>
+            )}
+            <img className="lightbox-image" src={lightbox.images[lightbox.index]} alt={`${selectedMod?.name || 'Mod'} görseli ${lightbox.index + 1}`} />
+            {lightbox.images.length > 1 && (
+              <button type="button" className="lightbox-nav is-next" aria-label="Sonraki görsel" onClick={() => setLightbox((current) => ({ ...current, index: (current.index + 1) % current.images.length }))}><Icon name="chevron" size={24} /></button>
+            )}
+            {lightbox.images.length > 1 && <span className="lightbox-counter">{lightbox.index + 1} / {lightbox.images.length}</span>}
+          </div>
         </div>
       )}
     </section>

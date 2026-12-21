@@ -8,10 +8,13 @@ const DiscordRPC = require('discord-rpc');
 const { checkForUpdate, currentAppVersion, downloadAndInstallUpdate } = require('./updater');
 const { getCreatorPatches, applyCreatorPatch, revertCreatorPatch } = require('./creatorMode');
 const { getFiles, installFile } = require('./files');
+const { getCatalog: getModCatalog, getModDetail } = require('./modCatalog');
 
 const PORTWATCH_ORIGIN = 'https://portwatch-vi.xyz';
 const GITHUB_RELEASE_ORIGIN = 'https://github.com';
 const DISCORD_ORIGIN = 'https://discord.com';
+const LIBERTYCITY_ORIGIN = 'https://libertycity.net';
+const LIBERTYCITY_FILES_ORIGIN = 'https://files.libertycity.net';
 const DISCORD_CLIENT_ID = '1514687192318873691';
 let mainWindow;
 let splashWindow = null;
@@ -315,7 +318,7 @@ ipcMain.handle('download-update', async (event) => {
   }
 });
 ipcMain.handle('open-external', (_event, value) => {
-  if (!isAllowedExternalUrl(value, [PORTWATCH_ORIGIN, GITHUB_RELEASE_ORIGIN, DISCORD_ORIGIN])) throw new Error('Bu harici adrese izin verilmiyor.');
+  if (!isAllowedExternalUrl(value, [PORTWATCH_ORIGIN, GITHUB_RELEASE_ORIGIN, DISCORD_ORIGIN, LIBERTYCITY_ORIGIN, LIBERTYCITY_FILES_ORIGIN])) throw new Error('Bu harici adrese izin verilmiyor.');
   return shell.openExternal(value);
 });
 ipcMain.handle('open-release-page', (_event, value) => {
@@ -345,6 +348,8 @@ ipcMain.handle('creator-mode:pick-folder', async (event, options) => {
   if (result.canceled || !result.filePaths.length) return '';
   return result.filePaths[0];
 });
+ipcMain.handle('mod-catalog:list', (_event, options) => getModCatalog({ force: Boolean(options?.force) }));
+ipcMain.handle('mod-catalog:detail', (_event, id, options) => getModDetail(String(id || ''), { force: Boolean(options?.force) }));
 ipcMain.handle('files:list', (_event, options) => getFiles({ force: Boolean(options?.force) }));
 ipcMain.handle('copy-text', async (_event, value) => {
   const text = String(value || '').slice(0, 4096);

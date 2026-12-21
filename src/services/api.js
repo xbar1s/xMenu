@@ -103,3 +103,21 @@ export function onFilesProgress(callback) {
   return bridge.onFilesProgress(callback);
 }
 
+export async function getLibertyCityMods(options = {}) {
+  const bridge = getDesktopApi();
+  if (!bridge?.getLibertyCityMods) throw new Error('LibertyCity kataloğu yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.getLibertyCityMods(options);
+}
+
+export async function getModDetail(id, options = {}) {
+  const bridge = getDesktopApi();
+  if (!bridge?.getModDetail) throw new Error('Mod detayları yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.getModDetail(id, options);
+}
+
+export function onModCatalogUpdated(callback) {
+  const bridge = getDesktopApi();
+  if (!bridge?.onModCatalogUpdated) return () => {};
+  return bridge.onModCatalogUpdated(callback);
+}
+

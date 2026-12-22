@@ -17,12 +17,19 @@ contextBridge.exposeInMainWorld('xMenuDesktop', {
   getFiles: (options) => ipcRenderer.invoke('files:list', options),
   getLibertyCityMods: (options) => ipcRenderer.invoke('mod-catalog:list', options),
   getModDetail: (id, options) => ipcRenderer.invoke('mod-catalog:detail', id, options),
+  getGta6Mods: (options) => ipcRenderer.invoke('gta6mods:list', options),
+  getGta6ModDetail: (id, options) => ipcRenderer.invoke('gta6mods:detail', id, options),
   copyText: (value) => ipcRenderer.invoke('copy-text', value),
   installFile: (id) => ipcRenderer.invoke('files:install', id),
   onModCatalogUpdated: (callback) => {
     const listener = (_event, payload) => callback(payload);
     ipcRenderer.on('mod-catalog:updated', listener);
     return () => ipcRenderer.removeListener('mod-catalog:updated', listener);
+  },
+  onGta6ModsUpdated: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('gta6mods:updated', listener);
+    return () => ipcRenderer.removeListener('gta6mods:updated', listener);
   },
   onFilesProgress: (callback) => {
     const listener = (_event, payload) => callback(payload);

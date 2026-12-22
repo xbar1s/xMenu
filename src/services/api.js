@@ -121,3 +121,21 @@ export function onModCatalogUpdated(callback) {
   return bridge.onModCatalogUpdated(callback);
 }
 
+export async function getGta6Mods(options = {}) {
+  const bridge = getDesktopApi();
+  if (!bridge?.getGta6Mods) throw new Error('GTA6-Mods kataloğu yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.getGta6Mods(options);
+}
+
+export async function getGta6ModDetail(id, options = {}) {
+  const bridge = getDesktopApi();
+  if (!bridge?.getGta6ModDetail) throw new Error('GTA6-Mods mod detayları yalnızca masaüstü uygulamasında kullanılabilir.');
+  return bridge.getGta6ModDetail(id, options);
+}
+
+export function onGta6ModsUpdated(callback) {
+  const bridge = getDesktopApi();
+  if (!bridge?.onGta6ModsUpdated) return () => {};
+  return bridge.onGta6ModsUpdated(callback);
+}
+

@@ -9,12 +9,15 @@ const { checkForUpdate, currentAppVersion, downloadAndInstallUpdate } = require(
 const { getCreatorPatches, applyCreatorPatch, revertCreatorPatch } = require('./creatorMode');
 const { getFiles, installFile } = require('./files');
 const { getCatalog: getModCatalog, getModDetail } = require('./modCatalog');
+const { getCatalog: getGta6ModCatalog, getModDetail: getGta6ModDetail } = require('./gta6Mods');
 
 const PORTWATCH_ORIGIN = 'https://portwatch-vi.xyz';
 const GITHUB_RELEASE_ORIGIN = 'https://github.com';
 const DISCORD_ORIGIN = 'https://discord.com';
 const LIBERTYCITY_ORIGIN = 'https://libertycity.net';
 const LIBERTYCITY_FILES_ORIGIN = 'https://files.libertycity.net';
+const GTA6MODS_ORIGIN = 'https://gta6-mods.fr';
+const GTA6MODS_WWW_ORIGIN = 'https://www.gta6-mods.fr';
 const DISCORD_CLIENT_ID = '1514687192318873691';
 let mainWindow;
 let splashWindow = null;
@@ -318,7 +321,7 @@ ipcMain.handle('download-update', async (event) => {
   }
 });
 ipcMain.handle('open-external', (_event, value) => {
-  if (!isAllowedExternalUrl(value, [PORTWATCH_ORIGIN, GITHUB_RELEASE_ORIGIN, DISCORD_ORIGIN, LIBERTYCITY_ORIGIN, LIBERTYCITY_FILES_ORIGIN])) throw new Error('Bu harici adrese izin verilmiyor.');
+  if (!isAllowedExternalUrl(value, [PORTWATCH_ORIGIN, GITHUB_RELEASE_ORIGIN, DISCORD_ORIGIN, LIBERTYCITY_ORIGIN, LIBERTYCITY_FILES_ORIGIN, GTA6MODS_ORIGIN, GTA6MODS_WWW_ORIGIN])) throw new Error('Bu harici adrese izin verilmiyor.');
   return shell.openExternal(value);
 });
 ipcMain.handle('open-release-page', (_event, value) => {
@@ -350,6 +353,8 @@ ipcMain.handle('creator-mode:pick-folder', async (event, options) => {
 });
 ipcMain.handle('mod-catalog:list', (_event, options) => getModCatalog({ force: Boolean(options?.force) }));
 ipcMain.handle('mod-catalog:detail', (_event, id, options) => getModDetail(String(id || ''), { force: Boolean(options?.force) }));
+ipcMain.handle('gta6mods:list', (_event, options) => getGta6ModCatalog({ force: Boolean(options?.force) }));
+ipcMain.handle('gta6mods:detail', (_event, id, options) => getGta6ModDetail(String(id || ''), { force: Boolean(options?.force) }));
 ipcMain.handle('files:list', (_event, options) => getFiles({ force: Boolean(options?.force) }));
 ipcMain.handle('copy-text', async (_event, value) => {
   const text = String(value || '').slice(0, 4096);

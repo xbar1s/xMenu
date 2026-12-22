@@ -55,6 +55,105 @@ const CATEGORY_LABELS = {
   miscellaneous: 'Diğer',
 };
 
+export const CATALOG_CATEGORY_KEYS = [
+  'all',
+  'modmenu',
+  'scripthook',
+  'launchers',
+  'graphics',
+  'fixes',
+  'multiplayer',
+  'audio',
+  'saves',
+  'tools',
+  'fun',
+  'weapons',
+  'player',
+  'maps',
+  'other',
+];
+
+const CATALOG_CATEGORY_LABELS = {
+  tr: {
+    all: 'Tümü',
+    modmenu: 'Mod Menüsü',
+    scripthook: 'Script Hook',
+    launchers: 'Başlatıcılar',
+    graphics: 'Grafikler',
+    fixes: 'Düzeltmeler',
+    multiplayer: 'Çok Oyunculu',
+    audio: 'Ses',
+    saves: 'Kayıtlar',
+    tools: 'Araçlar',
+    fun: 'Eğlence',
+    weapons: 'Silahlar',
+    player: 'Oyuncu',
+    maps: 'Haritalar',
+    other: 'Diğer',
+  },
+  en: {
+    all: 'All',
+    modmenu: 'Mod Menu',
+    scripthook: 'Script Hook',
+    launchers: 'Launchers',
+    graphics: 'Graphics',
+    fixes: 'Fixes',
+    multiplayer: 'Multiplayer',
+    audio: 'Audio',
+    saves: 'Saves',
+    tools: 'Tools',
+    fun: 'Fun',
+    weapons: 'Weapons',
+    player: 'Player',
+    maps: 'Maps',
+    other: 'Other',
+  },
+};
+
+const CATEGORY_KEY_ALIASES = {
+  all: 'all', tümü: 'all', tumu: 'all',
+  modmenu: 'modmenu', 'mod menüsü': 'modmenu', 'mod menu': 'modmenu',
+  menus: 'modmenu', menu: 'modmenu',
+  scripthook: 'scripthook', 'script hook': 'scripthook', hooks: 'scripthook', hook: 'scripthook',
+  scripts: 'scripthook', script: 'scripthook', 'script-hook': 'scripthook',
+  launchers: 'launchers', launcher: 'launchers', 'başlatıcılar': 'launchers', baslaticilar: 'launchers',
+  graphics: 'graphics', graphic: 'graphics', grafikler: 'graphics', graphismes: 'graphics', graphiques: 'graphics',
+  fixes: 'fixes', fix: 'fixes', 'düzeltmeler': 'fixes', duzeltmeler: 'fixes',
+  'compatibilite-configuration': 'fixes', 'compatibilite': 'fixes',
+  multiplayer: 'multiplayer', mp: 'multiplayer', 'çok oyunculu': 'multiplayer', 'cok oyunculu': 'multiplayer',
+  audio: 'audio', ses: 'audio', sounds: 'audio', sound: 'audio', music: 'audio', son: 'audio', 'sons-divers': 'audio',
+  saves: 'saves', save: 'saves', 'kayıtlar': 'saves', kayitlar: 'saves',
+  tools: 'tools', tool: 'tools', 'araçlar': 'tools', araclar: 'tools', outils: 'tools',
+  'gestionnaire-de-mods': 'tools', 'editeur-de-config': 'tools', 'editeur-de-maps': 'tools',
+  'editeur-darchives-fichiers-du-jeu': 'tools',
+  fun: 'fun', 'eğlence': 'fun', eglence: 'fun',
+  vehicles: 'fun', vehicle: 'fun', 'véhicules': 'fun', vehicules: 'fun', animations: 'fun',
+  'telephone': 'fun', 'missions': 'fun', 'gameplay': 'fun', 'pnj-ia': 'fun', 'police-urgence': 'fun',
+  weapons: 'weapons', weapon: 'weapons', 'silahlar': 'weapons', armes: 'weapons',
+  player: 'player', 'oyuncu': 'player', joueur: 'player',
+  maps: 'maps', map: 'maps', 'haritalar': 'maps', 'monde-environnement': 'maps',
+  other: 'other', others: 'other', misc: 'other', miscellaneous: 'other', 'diğer': 'other', diger: 'other',
+  divers: 'other', traductions: 'other',
+};
+
+export function categoryKeyFromRaw(value) {
+  const raw = String(value || '').trim().toLocaleLowerCase('tr');
+  if (!raw) return 'other';
+  if (Object.prototype.hasOwnProperty.call(CATEGORY_KEY_ALIASES, raw)) return CATEGORY_KEY_ALIASES[raw];
+  for (const [alias, key] of Object.entries(CATEGORY_KEY_ALIASES)) {
+    if (raw.includes(alias) && alias.length > 2) return key;
+  }
+  return 'other';
+}
+
+export function categoryLabel(key, lang = 'tr') {
+  const table = CATALOG_CATEGORY_LABELS[lang === 'en' ? 'en' : 'tr'];
+  const normalized = Object.prototype.hasOwnProperty.call(CATEGORY_KEY_ALIASES, String(key || '').toLocaleLowerCase('tr'))
+    ? CATEGORY_KEY_ALIASES[String(key || '').toLocaleLowerCase('tr')]
+    : String(key || 'other');
+  return table[normalized] || table.other;
+}
+
 export function localizeCategory(value) {
   const raw = String(value || '').trim();
   if (!raw) return 'Diğer';

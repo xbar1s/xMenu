@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const unrar = require('node-unrar-js');
 
-const MANIFEST_URL = 'https://raw.githubusercontent.com/xbar1s/xMenu/main/patches/creator-mode.json';
+const MANIFEST_URL = process.env.XMENU_CREATOR_MANIFEST_URL || 'https://raw.githubusercontent.com/xbar1s/xMenu/main/patches/creator-mode.json';
 const MANIFEST_TIMEOUT_MS = 15000;
 const POWERSHELL_TIMEOUT_MS = 90000;
 const BROWSER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
@@ -96,6 +96,15 @@ function normalizeInstall(raw) {
   return { url, file, sha256: normalizeSha256(raw.sha256), target, path: targetPath, stripRoot: safeStripRoot, label: sanitizeName(raw.label) || null };
 }
 
+function normalizeEditFile(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const file = sanitizeName(raw.file);
+  if (!file || /[\\/]/.test(file) || file === '.' || file === '..') return null;
+  const content = String(raw.append ?? raw.content ?? '');
+  if (!content.trim()) return null;
+  return { file, append: content, label: sanitizeName(raw.label) || null };
+}
+
 function normalizePatch(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = sanitizeName(raw.id);
@@ -107,6 +116,7 @@ function normalizePatch(raw) {
     ? raw.processPatterns.map((item) => sanitizeName(item).toLowerCase()).filter(Boolean)
     : DEFAULT_PROCESS_PATTERNS;
   const install = normalizeInstall(raw.install);
+  const editFile = normalizeEditFile(raw.editFile);
   return {
     id,
     title,
@@ -118,7 +128,8 @@ function normalizePatch(raw) {
     processPatterns: patterns,
     steps,
     install,
-    requiresFolder: Boolean(install) && install.target === 'select',
+    editFile,
+    requiresFolder: (Boolean(install) && install.target === 'select') || Boolean(editFile),
     folderHint: sanitizeName(raw.folderHint) || 'Kurulum klasörünü seç',
     defaultPaths: normalizeStringList(raw.defaultPaths),
     expect: normalizeStringList(raw.expect),
@@ -392,6 +403,7 @@ async function getCreatorPatches({ force = false } = {}) {
     warning: manifest.warning || null,
     patches: manifest.patches.map((patch) => {
       const payloadState = patch.install ? readPatchState(patch.id) : null;
+      const editState = patch.editFile ? readFileEditState(patch) : null;
       return {
         id: patch.id,
         title: patch.title,
@@ -400,14 +412,15 @@ async function getCreatorPatches({ force = false } = {}) {
         details: patch.details,
         author: patch.author,
         closeGame: patch.closeGame,
-        kind: patch.install ? 'files' : 'system',
+        kind: patch.install ? 'files' : patch.editFile ? 'file-edit' : 'system',
         requiresFolder: patch.requiresFolder,
         folderHint: patch.folderHint,
         defaultFolder: patch.requiresFolder ? defaultFolder(patch) : '',
-        stepCount: patch.install ? patch.steps.length + 1 : patch.steps.length,
-        installed: Boolean(states?.[patch.id]?.installed) || Boolean(payloadState),
-        targetDir: payloadState?.targetDir || '',
-        fileCount: payloadState ? (payloadState.added?.length || 0) + (payloadState.overwritten?.length || 0) : 0,
+        targetFile: patch.editFile ? patch.editFile.file : '',
+        stepCount: patch.install ? patch.steps.length + 1 : patch.editFile ? 1 : patch.steps.length,
+        installed: Boolean(states?.[patch.id]?.installed) || Boolean(payloadState) || Boolean(editState),
+        targetDir: payloadState?.targetDir || editState?.targetDir || '',
+        fileCount: payloadState ? (payloadState.added?.length || 0) + (payloadState.overwritten?.length || 0) : editState ? 1 : 0,
       };
     }),
   };
@@ -752,10 +765,146 @@ function restorePayload(patchId) {
   return { removed, restored };
 }
 
+function normalizeBlockText(value) {
+  return String(value || '').replace(/\r\n?/g, '\n').replace(/\n*$/, '\n');
+}
+
+function readFileEditState(patch) {
+  const state = readPatchState(patch.id);
+  if (!state || state.kind !== 'file-edit' || !state.targetDir || !state.file || !state.block) return null;
+  const filePath = path.resolve(state.targetDir, state.file);
+  if (!isInside(state.targetDir, filePath)) return null;
+  try {
+    const content = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
+    if (content.includes(String(state.block).replace(/\n$/, ''))) return state;
+  } catch {
+    /* dosya yok veya okunamadı */
+  }
+  return null;
+}
+
+function applyFileEdit(patch, targetDir) {
+  if (!targetDir) throw new Error('Düzenlenecek dosyanın klasörü seçilmedi.');
+  const targetRoot = path.resolve(targetDir);
+  if (!fs.existsSync(targetRoot) || !fs.statSync(targetRoot).isDirectory()) throw new Error('Seçilen klasör bulunamadı.');
+  const filePath = path.resolve(targetRoot, patch.editFile.file);
+  if (!isInside(targetRoot, filePath)) throw new Error('Dosya yolu seçilen klasörün dışında.');
+  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    throw new Error(`Seçilen klasörde ${patch.editFile.file} bulunamadı. LarpMoreBetter klasörünü seçtiğinden emin ol.`);
+  }
+  const existing = readPatchState(patch.id);
+  if (existing) {
+    if (readFileEditState(patch)) throw new Error('Bu yama zaten yüklü. Önce kaldır, sonra yeniden uygula.');
+    clearPatchState(patch.id);
+  }
+  const original = fs.readFileSync(filePath, 'utf8');
+  const block = normalizeBlockText(patch.editFile.append);
+  const normalizedOriginal = original.replace(/\r\n?/g, '\n');
+  if (normalizedOriginal.includes(block.replace(/\n$/, ''))) {
+    throw new Error(`${patch.editFile.file} içinde bu ayarlar zaten bulunuyor.`);
+  }
+  const eol = original.includes('\r\n') ? '\r\n' : '\n';
+  const blockText = block.replace(/\n/g, eol);
+  const needsSeparator = original.length > 0 && !original.endsWith('\n') && !original.endsWith('\r');
+  const addition = (needsSeparator ? eol : '') + blockText;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const backupDir = path.join(backupRoot(), `${patch.id}-${stamp}`);
+  const backupPath = path.join(backupDir, patch.editFile.file);
+  fs.mkdirSync(backupDir, { recursive: true });
+  fs.copyFileSync(filePath, backupPath);
+  try {
+    fs.writeFileSync(filePath, original + addition, 'utf8');
+    writePatchState(patch.id, {
+      kind: 'file-edit',
+      targetDir: targetRoot,
+      file: patch.editFile.file,
+      filePath,
+      block,
+      addition,
+      backupPath,
+      installedAt: new Date().toISOString(),
+    });
+  } catch (error) {
+    try { fs.rmSync(backupDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    clearPatchState(patch.id);
+    throw new Error(`${patch.editFile.file} güncellenemedi: ${error.message}`);
+  }
+  return {
+    id: patch.id,
+    killed: [],
+    applied: [patch.editFile.label || `${patch.editFile.file} güncellendi`],
+    skipped: [],
+    failed: [],
+    files: 1,
+    overwritten: 0,
+    added: 0,
+    targetDir: targetRoot,
+  };
+}
+
+function revertFileEdit(patch) {
+  const state = readPatchState(patch.id);
+  if (!state || state.kind !== 'file-edit') {
+    return {
+      id: patch.id,
+      removed: [],
+      skipped: [`${patch.editFile.file} için yüklü kayıt yok`],
+      failed: [],
+      filesRemoved: 0,
+      filesRestored: 0,
+    };
+  }
+  const targetRoot = path.resolve(state.targetDir || '');
+  const filePath = path.resolve(targetRoot, state.file || patch.editFile.file);
+  const removed = [];
+  const skipped = [];
+  const failed = [];
+  let filesRestored = 0;
+  if (!isInside(targetRoot, filePath)) {
+    failed.push(`${state.file} yolu geçersiz`);
+  } else if (!fs.existsSync(filePath)) {
+    skipped.push(`${state.file} bulunamadı`);
+  } else {
+    try {
+      const current = fs.readFileSync(filePath, 'utf8');
+      const block = normalizeBlockText(state.block || patch.editFile.append);
+      let updated = null;
+      if (state.addition && current.endsWith(state.addition)) {
+        updated = current.slice(0, current.length - state.addition.length);
+      } else {
+        const lfCurrent = current.replace(/\r\n?/g, '\n');
+        const index = lfCurrent.lastIndexOf(block);
+        if (index >= 0) {
+          const lfUpdated = lfCurrent.slice(0, index) + lfCurrent.slice(index + block.length);
+          const eol = current.includes('\r\n') ? '\r\n' : '\n';
+          updated = lfUpdated.replace(/\n/g, eol);
+        }
+      }
+      if (updated === null) {
+        skipped.push(`${state.file} içinde eklenen blok bulunamadı`);
+      } else {
+        fs.writeFileSync(filePath, updated, 'utf8');
+        removed.push(`${state.file} düzenlemesi geri alındı`);
+        filesRestored = 1;
+      }
+    } catch (error) {
+      failed.push(`${state.file}: ${error.message}`);
+    }
+  }
+  if (!failed.length) {
+    try {
+      if (state.backupPath) fs.rmSync(path.dirname(state.backupPath), { recursive: true, force: true });
+    } catch { /* ignore */ }
+    clearPatchState(patch.id);
+  }
+  return { id: patch.id, removed, skipped, failed, filesRemoved: 0, filesRestored };
+}
+
 async function applyCreatorPatch(patchId, { targetDir = '' } = {}) {
   return withManifest(async (manifest, tempFile) => {
     const patch = manifest.patches.find((item) => item.id === patchId);
     if (!patch) throw new Error('Yama bulunamadı.');
+    if (patch.editFile) return applyFileEdit(patch, targetDir);
     if (patch.install) {
       if (readPatchState(patch.id)) throw new Error('Bu yama zaten yüklü. Önce kaldır, sonra yeniden uygula.');
       if (!targetDir) throw new Error('Kurulum için klasör seçilmedi.');
@@ -802,6 +951,7 @@ async function applyCreatorPatch(patchId, { targetDir = '' } = {}) {
 async function revertCreatorPatch(patchId) {
   return withManifest(async (manifest, tempFile) => {
     const patch = manifest.patches.find((item) => item.id === patchId);
+    if (patch?.editFile) return revertFileEdit(patch);
     const result = await runPowerShellJson((resultFile) => REVERT_SCRIPT(tempFile, patchId, resultFile));
     const payload = patch?.install ? restorePayload(patchId) : { removed: 0, restored: 0 };
     const removed = Array.isArray(result.removed) ? [...result.removed] : [];

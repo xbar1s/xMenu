@@ -2175,6 +2175,7 @@ export function InstalledModsPage() {
 }
 
 function CreatorPatchRow({ patch, busy, openMenu, showDetails, onMenu, onApply, onRevert, onDetails }) {
+  const removable = (patch.kind === 'files' || patch.kind === 'file-edit') && patch.installed;
   return (
     <article className={`creator-row panel-glow${patch.installed ? ' is-installed' : ''}${busy ? ' is-busy' : ''}${openMenu ? ' is-open' : ''}`}>
       <div className="creator-row-main">
@@ -2187,6 +2188,7 @@ function CreatorPatchRow({ patch, busy, openMenu, showDetails, onMenu, onApply, 
           <span>{patch.category}</span>
           <span>{patch.stepCount} adım</span>
           {patch.requiresFolder && <span className="is-folder">klasör seçer</span>}
+          {patch.kind === 'file-edit' && patch.targetFile && <span>{patch.targetFile}</span>}
           {patch.kind === 'files' && patch.installed && patch.fileCount > 0 && <span className="is-on">{patch.fileCount} dosya</span>}
           {patch.closeGame && <span className="is-warn">oyunu kapatır</span>}
         </div>
@@ -2200,14 +2202,14 @@ function CreatorPatchRow({ patch, busy, openMenu, showDetails, onMenu, onApply, 
         )}
       </div>
       <span className={`creator-state${patch.installed ? ' is-on' : ''}`}>{patch.installed ? 'Yüklü' : 'Yüklü değil'}</span>
-      {patch.kind === 'files' && patch.installed && !busy ? (
+      {removable && !busy ? (
         <button type="button" className="creator-install is-remove" onClick={onRevert}>
           <Icon name="close" size={14} /> Kaldır
         </button>
       ) : (
         <button type="button" className="creator-install" disabled={busy} onClick={onApply}>
           <Icon name={busy ? 'refresh' : patch.installed ? 'refresh' : 'download'} size={14} />
-          {busy ? (patch.kind === 'files' ? 'Kuruluyor' : 'Uygulanıyor') : patch.installed ? 'Yeniden uygula' : 'Yükle'}
+          {busy ? (patch.kind === 'files' || patch.kind === 'file-edit' ? 'Kuruluyor' : 'Uygulanıyor') : patch.installed ? 'Yeniden uygula' : 'Yükle'}
         </button>
       )}
       <button type="button" className="creator-more" aria-label="Diğer işlemler" onClick={onMenu}>···</button>

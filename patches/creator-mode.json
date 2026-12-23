@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "updated": "2026-12-18",
+  "version": 3,
+  "updated": "2026-12-23",
   "patches": [
     {
       "id": "doku-akisi-shader-cache",
@@ -38,30 +38,19 @@
       ]
     },
     {
-      "id": "larp-fps-boost",
-      "title": "Larp FPS Arttırma",
-      "summary": "Larp kurulumuna optimize edilmiş options.ini, başlatıcı ve DLSS/Streamline dosyaları kurar.",
+      "id": "lmb-doku-akisi-shader-cache",
+      "title": "\"LMB\" Doku Akışı ve Shader Önbellek Yaması",
+      "summary": "LarpMoreBetter lmb.toml dosyasının sonuna doku akışı ve shader önbellek ayarlarını ekler.",
       "category": "Performans",
-      "details": "Larp'ın kurulu olduğu klasörü seçtiğinde bin\\ ve options.ini ile birlikte DLSS/Streamline ve MFG dosyaları kopyalanır. options.ini içinde frame_rate = 30 ve stream_budget = 3500 ayarları gelir; mevcut options.ini ve bin\\launch.ps1 dosyalarının yedeği otomatik alınır. 'Kaldır' seçildiğinde yedeklenen dosyalar geri yüklenir, yeni eklenen dosyalar silinir.",
+      "details": "LarpMoreBetter klasörünü seç (içinde lmb.toml olmalı). lmb.toml dosyasının en son satırına [overrides] bloğu eklenir: LARP_FORCE_ANISOTROPIC = 16, LARP_GFX_ULDC_S3 = 0, LARP_TEXTURE_BIAS = \"nvidia\", LARP_THIN_PRIORITY = 0. 'Kaldır' seçildiğinde eklenen blok dosyadan geri alınır.",
       "author": "Barış",
-      "closeGame": true,
-      "folderHint": "Larp'ın kurulu olduğu klasörü seç (içinde bin ve options.ini olmalı)",
-      "defaultPaths": [
-        "C:\\Gta6\\Larp",
-        "%USERPROFILE%\\Desktop\\Gta6\\Larp",
-        "%USERPROFILE%\\Gta6\\Larp"
-      ],
-      "expect": [
-        "bin",
-        "options.ini"
-      ],
-      "install": {
-        "url": "https://drive.google.com/file/d/1kuPn1re7qmXo36znwIJoI8NuY1dgv10u/view?usp=sharing",
-        "file": "larp-fps.rar",
-        "sha256": "2da6028c0804c08003348f610915d9aa2c25e1b978daf85046bdba1522fad216",
-        "target": "select",
-        "stripRoot": "Larp",
-        "label": "Larp FPS paketi"
+      "closeGame": false,
+      "folderHint": "LarpMoreBetter klasörünü seç (içinde lmb.toml olmalı)",
+      "defaultPaths": [],
+      "editFile": {
+        "file": "lmb.toml",
+        "append": "[overrides]\nLARP_FORCE_ANISOTROPIC = 16\nLARP_GFX_ULDC_S3 = 0\nLARP_TEXTURE_BIAS = \"nvidia\"\nLARP_THIN_PRIORITY = 0\n",
+        "label": "lmb.toml güncellendi"
       }
     },
     {
